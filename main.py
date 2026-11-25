@@ -1,0 +1,86 @@
+"""
+OpenEnhance - avvio.
+
+  python main.py                         apre la GUI
+  python main.py foto.jpg                apre la GUI con un'immagine
+  python main.py --list                  elenca i filtri caricati
+  python main.py --apply progetto.json -i in.png -o out.png [--report r.html]
+                                         applica un progetto salvato senza GUI
+                                         (ripetibilità / elaborazione batch)
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+from core import Pipeline, Registry  # noqa: E402
+from core.imageio import build_report, load_image, save_image, sha256_file  # noqa: E402
+
+
+def make_registry() -> Registry:
+    reg = Registry([ROOT / "filters", ROOT / "plugins"])
+    reg.load()
+    return reg
+
+
+def cli_list():
+    reg = make_registry()
+    for cat, filters in reg.by_category().items():
+        print(cat)
+        for f in filters:
+            print(f"   {f.id:22s} {f.name}  ({Path(f.source).parent.name}/{Path(f.source).name})")
+    for path, tb in reg.errors:
+        print(f"\n[ERRORE] {path}\n{tb}", file=sys.stderr)
+
+
+def cli_apply(project, inp, out, report):
+    reg = make_registry()
+    pipe = Pipeline(reg)
+    data = json.loads(Path(project).read_text(encoding="utf-8"))
+    for w in pipe.load_dict(data):
+        print("ATTENZIONE:", w, file=sys.stderr)
+    img, info = load_image(inp)
+    src = data.get("source")
+    if src and src.get("sha256") != info["sha256"]:
+        print("ATTENZIONE: l'immagine non corrisponde a quella del progetto (SHA-256 diverso)",
+              file=sys.stderr)
+    res = pipe.process(img)
+    for i, r in enumerate(pipe.last_results, 1):
+        print(f"  passo {i}: {r.step.filter_id:22s} {r.seconds * 1000:7.1f} ms"
+              + (f"  ERRORE: {r.error}" if r.error else ""))
+    save_image(res, out, bits16=out.lower().endswith((".tif", ".tiff")))
+    print(f"Input  {inp}\n  sha256 {info['sha256']}\nOutput {out}\n  sha256 {sha256_file(out)}")
+    if report:
+        Path(report).write_text(build_report(info, img, res, pipe, reg), encoding="utf-8")
+        print(f"Report {report}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="OpenEnhance - image enhancement forense minimale")
+    ap.add_argument("image", nargs="?", help="immagine da aprire nella GUI")
+    ap.add_argument("--list", action="store_true", help="elenca i filtri")
+    ap.add_argument("--apply", metavar="PROGETTO", help="applica un progetto JSON (senza GUI)")
+    ap.add_argument("-i", "--input")
+    ap.add_argument("-o", "--output")
+    ap.add_argument("--report")
+    a = ap.parse_args()
+
+    if a.list:
+        return cli_list()
+    if a.apply:
+        if not (a.input and a.output):
+            ap.error("--apply richiede -i e -o")
+        return cli_apply(a.apply, a.input, a.output, a.report)
+
+    from gui.app import App
+    app = App(ROOT)
+    if a.image:
+        app.after(100, lambda: app.open_image(a.image))
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()

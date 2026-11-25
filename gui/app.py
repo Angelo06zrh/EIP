@@ -1,0 +1,850 @@
+"""Finestra principale di OpenEnhance (Tkinter)."""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, simpledialog, ttk
+
+from core import Pipeline, Registry, to_uint8
+from core.region import describe_region, normalize_region
+from core.imageio import (APP_NAME, APP_VERSION, READ_EXT, build_report, load_image,
+                          save_image, sha256_file)
+
+from .histogram import HistogramPanel
+from .stegolab import StegoLab
+from .viewer import ImageViewer
+
+# Drag & drop dei file: richiede il pacchetto opzionale tkinterdnd2.
+# Senza, il programma funziona lo stesso (si apre solo da menu).
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+    _BaseTk = TkinterDnD.Tk
+except Exception:          # pacchetto assente o libreria tkdnd non caricabile
+    DND_FILES, _BaseTk = None, tk.Tk
+
+DEBOUNCE_MS = 120
+
+
+class App(_BaseTk):
+    def __init__(self, root_dir: Path):
+        super().__init__()
+        self.root_dir = root_dir
+        self.title(f"{APP_NAME} {APP_VERSION}")
+        self.geometry("1400x850")
+        self.minsize(1000, 600)
+
+        self.registry = Registry([root_dir / "filters", root_dir / "plugins"])
+        self.registry.load()
+        self.pipeline = Pipeline(self.registry)
+
+        self.original = None
+        self.result = None
+        self.info: dict | None = None
+        self.project_path: Path | None = None
+
+        self._job = None
+        self._busy = False
+        self._pending = False
+        self._param_vars: dict = {}
+        self._param_scales: dict = {}
+        self.view_upto: int | None = None   # se valorizzato: mostra l'ingresso del passo view_upto
+        self.edit_mode = None               # None | ("region", i) | ("points", i)
+        self._done_q: queue.Queue = queue.Queue()   # risultati dal thread di lavoro
+
+        self._build_menu()
+        self._build_layout()
+        self._fill_library()
+        self._bind_keys()
+        self._enable_drop()
+        if self.registry.errors:
+            self.after(300, self.show_plugin_errors)
+        self._poll()
+
+    # ================================================================ UI
+    def _build_menu(self):
+        m = tk.Menu(self)
+        f = tk.Menu(m, tearoff=False)
+        f.add_command(label="Apri immagine…", accelerator="Ctrl+O", command=self.open_image)
+        f.add_separator()
+        f.add_command(label="Apri progetto…", command=self.open_project)
+        f.add_command(label="Salva progetto…", accelerator="Ctrl+S", command=self.save_project)
+        f.add_separator()
+        f.add_command(label="Esporta immagine elaborata…", accelerator="Ctrl+E", command=self.export_image)
+        f.add_command(label="Esporta report HTML…", accelerator="Ctrl+R", command=self.export_report)
+        f.add_separator()
+        f.add_command(label="Esci", command=self.destroy)
+        m.add_cascade(label="File", menu=f)
+
+        p = tk.Menu(m, tearoff=False)
+        p.add_command(label="Ricarica plug-in", accelerator="F5", command=self.reload_plugins)
+        p.add_command(label="Apri cartella plug-in", command=self.open_plugin_folder)
+        p.add_command(label="Errori di caricamento…", command=self.show_plugin_errors)
+        m.add_cascade(label="Plug-in", menu=p)
+
+        h = tk.Menu(m, tearoff=False)
+        h.add_command(label="Informazioni", command=lambda: messagebox.showinfo(
+            APP_NAME, f"{APP_NAME} {APP_VERSION}\nSoftware minimale di image enhancement "
+                      f"per la digital forensics.\n\nFiltri caricati: {len(self.registry.filters)}"))
+        m.add_cascade(label="?", menu=h)
+        self.config(menu=m)
+
+    def _build_layout(self):
+        # due sezioni: enhancement e laboratorio di steganalisi/steganografia
+        self.sections = ttk.Notebook(self)
+        self.sections.pack(fill="both", expand=True)
+        paned = ttk.PanedWindow(self.sections, orient="horizontal")
+        self.sections.add(paned, text="  Image enhancement  ")
+        self.lab = StegoLab(self.sections, self)
+        self.sections.add(self.lab, text="  Laboratorio di steganalisi e steganografia  ")
+
+        # --- sinistra: libreria filtri
+        left = ttk.Frame(paned, padding=4)
+        ttk.Label(left, text="Filtri disponibili", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.lib = ttk.Treeview(left, show="tree", selectmode="browse")
+        self.lib.pack(fill="both", expand=True)
+        self.lib.bind("<Double-1>", lambda e: self.add_selected_filter())
+        self.lib.bind("<<TreeviewSelect>>", lambda e: self._show_lib_description())
+        self.lib_desc = ttk.Label(left, wraplength=230, justify="left", foreground="#555")
+        self.lib_desc.pack(fill="x", pady=4)
+        ttk.Button(left, text="Aggiungi alla catena  →", command=self.add_selected_filter).pack(fill="x")
+        ttk.Button(left, text="ℹ  Descrizione",
+                   command=lambda: self.describe_filter(self._selected_lib_filter())).pack(fill="x", pady=(2, 0))
+        paned.add(left, weight=0)
+
+        # --- centro: visualizzatore
+        center = ttk.Frame(paned)
+        bar = ttk.Frame(center, padding=(4, 2))
+        bar.pack(fill="x")
+        self.show_orig = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="Mostra originale (tieni premuto Spazio)", variable=self.show_orig,
+                        command=self._refresh_view).pack(side="left")
+        self.show_hist = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Istogramma (H)", variable=self.show_hist,
+                        command=self._toggle_hist).pack(side="left", padx=12)
+        ttk.Button(bar, text="Adatta", command=lambda: self.viewer.fit()).pack(side="right")
+        ttk.Button(bar, text="100%", command=lambda: self.viewer.set_zoom(1.0)).pack(side="right")
+        self.viewer = ImageViewer(center, on_hover=self._on_hover)
+        self.viewer.pack(fill="both", expand=True)
+        self.hist = HistogramPanel(center, padding=(4, 2))
+        self.hist.pack(side="bottom", fill="x", before=self.viewer)
+        self._orig8 = None
+        paned.add(center, weight=1)
+
+        # --- destra: catena + parametri
+        right = ttk.Frame(paned, padding=4)
+        ttk.Label(right, text="Catena di elaborazione", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.chain = ttk.Treeview(right, columns=("on",), show="tree headings", height=10,
+                                  selectmode="browse")
+        self.chain.heading("#0", text="Filtro")
+        self.chain.heading("on", text="Attivo")
+        self.chain.column("#0", width=200)
+        self.chain.column("on", width=50, anchor="center")
+        self.chain.pack(fill="x")
+        self.chain.bind("<<TreeviewSelect>>", lambda e: self._build_params())
+        self.chain.bind("<Delete>", lambda e: self.remove_step())
+        btns = ttk.Frame(right)
+        btns.pack(fill="x", pady=2)
+        for txt, cmd in (("▲", lambda: self.move_step(-1)), ("▼", lambda: self.move_step(1)),
+                         ("On/Off", self.toggle_step), ("Rimuovi", self.remove_step)):
+            ttk.Button(btns, text=txt, command=cmd, width=8).pack(side="left", padx=1)
+        ttk.Button(right, text="ℹ  Descrizione del filtro selezionato",
+                   command=self.describe_selected_step).pack(fill="x", pady=(2, 0))
+
+        area = ttk.LabelFrame(right, text="Area di applicazione del passo", padding=4)
+        area.pack(fill="x", pady=(8, 0))
+        self.area_label = ttk.Label(area, text="Seleziona un passo", wraplength=290,
+                                    foreground="#555", justify="left")
+        self.area_label.pack(anchor="w")
+        ab = ttk.Frame(area)
+        ab.pack(fill="x", pady=2)
+        for txt, tool in (("▭ Rettangolo", "rect"), ("◯ Ellisse", "ellipse"), ("⬠ Poligono", "polygon")):
+            ttk.Button(ab, text=txt, command=lambda t=tool: self.start_region(t)).pack(
+                side="left", padx=1, fill="x", expand=True)
+        ttk.Button(ab, text="Tutta", command=self.clear_region, width=6).pack(side="left", padx=1)
+        ar = ttk.Frame(area)
+        ar.pack(fill="x")
+        ttk.Label(ar, text="Sfumatura bordo (px)").pack(side="left")
+        self.feather_var = tk.DoubleVar(value=8.0)
+        fs = ttk.Spinbox(ar, from_=0, to=200, increment=1, width=5, textvariable=self.feather_var,
+                         command=self._region_options_changed)
+        fs.pack(side="left", padx=4)
+        fs.bind("<Return>", lambda e: self._region_options_changed())
+        fs.bind("<FocusOut>", lambda e: self._region_options_changed())
+        self.invert_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(ar, text="Inverti (fuori dall'area)", variable=self.invert_var,
+                        command=self._region_options_changed).pack(side="left", padx=(8, 0))
+
+        ttk.Separator(right).pack(fill="x", pady=6)
+        self.param_title = ttk.Label(right, text="Parametri", font=("Segoe UI", 10, "bold"))
+        self.param_title.pack(anchor="w")
+        # pannello parametri scorrevole (alcuni filtri hanno molti parametri)
+        holder = ttk.Frame(right)
+        holder.pack(fill="both", expand=True)
+        self._pcanvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0)
+        psb = ttk.Scrollbar(holder, orient="vertical", command=self._pcanvas.yview)
+        self._pcanvas.configure(yscrollcommand=psb.set)
+        psb.pack(side="right", fill="y")
+        self._pcanvas.pack(side="left", fill="both", expand=True)
+        self.param_frame = ttk.Frame(self._pcanvas)
+        win_id = self._pcanvas.create_window(0, 0, window=self.param_frame, anchor="nw")
+        self.param_frame.bind("<Configure>", lambda e: self._pcanvas.configure(
+            scrollregion=self._pcanvas.bbox("all")))
+        self._pcanvas.bind("<Configure>", lambda e: self._pcanvas.itemconfigure(win_id, width=e.width))
+        def _wheel(e):
+            if self._pcanvas.winfo_containing(e.x_root, e.y_root) is not None and                str(self._pcanvas.winfo_containing(e.x_root, e.y_root)).startswith(str(self._pcanvas)):
+                self._pcanvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
+        self.bind_all("<MouseWheel>", _wheel, add="+")
+        paned.add(right, weight=0)
+
+        # --- barra di stato
+        self.status = tk.StringVar(value="Pronto")
+        self.pixel = tk.StringVar()
+        sb = ttk.Frame(self, relief="sunken", padding=(6, 2))
+        sb.pack(fill="x", side="bottom")
+        ttk.Label(sb, textvariable=self.status).pack(side="left")
+        ttk.Label(sb, textvariable=self.pixel).pack(side="right")
+
+    def _bind_keys(self):
+        self.bind("<Control-o>", lambda e: self.lab.open_dialog() if self._in_lab() else self.open_image())
+        self.bind("<Control-s>", lambda e: None if self._in_lab() else self.save_project())
+        self.bind("<Control-e>", lambda e: None if self._in_lab() else self.export_image())
+        self.bind("<Control-r>", lambda e: None if self._in_lab() else self.export_report())
+        self.bind("<F5>", lambda e: self.reload_plugins())
+        self.bind("<F1>", lambda e: None if self._in_lab() else self.describe_selected_step())
+        self.bind("<KeyPress-h>", lambda e: self._key_toggle_hist())
+        self.bind("<KeyPress-space>", lambda e: self._hold_original(True))
+        self.bind("<KeyRelease-space>", lambda e: self._hold_original(False))
+
+    # ========================================================== libreria
+    def _fill_library(self):
+        self.lib.delete(*self.lib.get_children())
+        for cat, filters in self.registry.by_category().items():
+            node = self.lib.insert("", "end", text=cat, open=True)
+            for f in filters:
+                plugin = "  [plug-in]" if Path(f.source).parent.name == "plugins" else ""
+                self.lib.insert(node, "end", iid=f"f:{f.id}", text=f.name + plugin)
+
+    def _selected_lib_filter(self):
+        sel = self.lib.selection()
+        if sel and sel[0].startswith("f:"):
+            return self.registry.get(sel[0][2:])
+        return None
+
+    def _show_lib_description(self):
+        f = self._selected_lib_filter()
+        self.lib_desc.config(text=f.description if f else "")
+
+    def add_selected_filter(self):
+        f = self._selected_lib_filter()
+        if f is None:
+            return
+        self.pipeline.add(f.id)
+        self._fill_chain(select=len(self.pipeline.steps) - 1)
+        self.schedule_process()
+
+    # ============================================================= catena
+    def _fill_chain(self, select: int | None = None):
+        self.chain.delete(*self.chain.get_children())
+        for i, s in enumerate(self.pipeline.steps):
+            f = self.registry.get(s.filter_id)
+            name = f.name if f else f"⚠ {s.filter_id} (mancante)"
+            self.chain.insert("", "end", iid=str(i),
+                              text=f"{i + 1}. {name}" + ("   ◩ area" if s.region else ""),
+                              values=("✔" if s.enabled else "—",))
+        if select is not None and 0 <= select < len(self.pipeline.steps):
+            self.chain.selection_set(str(select))
+            self.chain.see(str(select))
+        else:
+            self._build_params()
+
+    def _selected_index(self):
+        sel = self.chain.selection()
+        return int(sel[0]) if sel else None
+
+    def move_step(self, delta):
+        i = self._selected_index()
+        if i is not None:
+            self._fill_chain(select=self.pipeline.move(i, delta))
+            self.schedule_process()
+
+    def toggle_step(self):
+        i = self._selected_index()
+        if i is not None:
+            self.pipeline.steps[i].enabled = not self.pipeline.steps[i].enabled
+            self._fill_chain(select=i)
+            self.schedule_process()
+
+    def remove_step(self):
+        i = self._selected_index()
+        if i is not None:
+            self.pipeline.remove(i)
+            self._fill_chain(select=min(i, len(self.pipeline.steps) - 1))
+            self.schedule_process()
+
+    # ========================================================== parametri
+    def _build_params(self):
+        for w in self.param_frame.winfo_children():
+            w.destroy()
+        self._pcanvas.yview_moveto(0)
+        self._param_vars = {}
+        self._param_scales = {}
+        i = self._selected_index()
+        keep_points = self.edit_mode == ("points", i)
+        if self.edit_mode and not keep_points:
+            self._end_edit()
+        self._update_area_panel()
+        if i is None:
+            self.param_title.config(text="Parametri")
+            return
+        step = self.pipeline.steps[i]
+        f = self.registry.get(step.filter_id)
+        if f is None:
+            self.param_title.config(text="Filtro non disponibile")
+            return
+        self.param_title.config(text=f"Parametri – {f.name}")
+        ttk.Label(self.param_frame, text=f.description, wraplength=280, foreground="#555",
+                  justify="left").pack(anchor="w", pady=(0, 6))
+        if not f.params:
+            ttk.Label(self.param_frame, text="(nessun parametro)").pack(anchor="w")
+        if f.point_params:
+            box = ttk.Frame(self.param_frame)
+            box.pack(fill="x", pady=(0, 6))
+            if keep_points:
+                ttk.Button(box, text="✔  Fine selezione punti", command=self.stop_points).pack(
+                    side="left", fill="x", expand=True)
+                ttk.Button(box, text="Azzera", command=self.reset_points).pack(side="left", padx=2)
+                ttk.Label(self.param_frame, foreground="#a15c00", wraplength=280, justify="left",
+                          text=f"Clicca {len(f.point_params)} punti sull'immagine (alto-sx, alto-dx, "
+                               "basso-dx, basso-sx: l'ordine viene comunque sistemato) oppure "
+                               "trascina quelli esistenti. Tasto destro = sposta la vista.").pack(anchor="w")
+            else:
+                ttk.Button(box, text="📐  Scegli i punti sull'immagine",
+                           command=lambda: self.start_points(i)).pack(fill="x")
+
+        for p in f.params:
+            row = ttk.Frame(self.param_frame)
+            row.pack(fill="x", pady=3)
+            value = step.params.get(p.name, p.default)
+
+            def commit(name=p.name, param=p, idx=i):
+                var = self._param_vars[name]
+                try:
+                    v = param.coerce(var.get())
+                except (tk.TclError, ValueError):
+                    return
+                if self.pipeline.steps[idx].params.get(name) != v:
+                    self.pipeline.steps[idx].params[name] = v
+                    self.schedule_process()
+
+            if p.kind in ("int", "float"):
+                ttk.Label(row, text=p.label).pack(anchor="w")
+                var = tk.DoubleVar(value=value) if p.kind == "float" else tk.IntVar(value=value)
+                inner = ttk.Frame(row)
+                inner.pack(fill="x")
+                step_size = p.step or (1 if p.kind == "int" else 0.01)
+
+                def on_scale(_v, var=var, param=p, st=step_size, c=commit):
+                    raw = float(_v)
+                    snapped = round(round(raw / st) * st, 6)
+                    var.set(int(snapped) if param.kind == "int" else snapped)
+                    c()
+
+                scale = ttk.Scale(inner, from_=p.min, to=p.max, value=value, command=on_scale)
+                scale.pack(side="left", fill="x", expand=True)
+                self._param_scales[p.name] = scale
+                spin = ttk.Spinbox(inner, from_=p.min, to=p.max, increment=step_size,
+                                   textvariable=var, width=8,
+                                   command=lambda s=scale, v=var, c=commit: (s.set(v.get()), c()))
+                spin.pack(side="right", padx=(4, 0))
+                spin.bind("<Return>", lambda e, s=scale, v=var, c=commit: (s.set(v.get()), c()))
+                spin.bind("<FocusOut>", lambda e, c=commit: c())
+            elif p.kind == "bool":
+                var = tk.BooleanVar(value=value)
+                ttk.Checkbutton(row, text=p.label, variable=var, command=commit).pack(anchor="w")
+            else:
+                ttk.Label(row, text=p.label).pack(anchor="w")
+                var = tk.StringVar(value=value)
+                cb = ttk.Combobox(row, values=list(p.choices), textvariable=var, state="readonly")
+                cb.pack(fill="x")
+                cb.bind("<<ComboboxSelected>>", lambda e, c=commit: c())
+            if p.help:
+                ttk.Label(row, text=p.help, foreground="#777", wraplength=280).pack(anchor="w")
+            self._param_vars[p.name] = var
+
+        ttk.Button(self.param_frame, text="Ripristina valori predefiniti",
+                   command=lambda: self._reset_params(i)).pack(anchor="w", pady=8)
+
+    def _reset_params(self, i):
+        f = self.registry.get(self.pipeline.steps[i].filter_id)
+        self.pipeline.steps[i].params = f.defaults()
+        self._build_params()
+        self.schedule_process()
+
+    # ========================================================= elaborazione
+    def schedule_process(self):
+        if self._job:
+            self.after_cancel(self._job)
+        self._job = self.after(DEBOUNCE_MS, self._start_process)
+
+    def _start_process(self):
+        self._job = None
+        if self.original is None:
+            return
+        if self._busy:                 # c'è già un'elaborazione: rifai al termine
+            self._pending = True
+            return
+        self._busy = True
+        self.status.set("Elaborazione…")
+        steps = self.pipeline.snapshot()
+        if self.view_upto is not None:
+            steps = steps[:self.view_upto]
+        original = self.original
+
+        def work():
+            try:
+                out, err = self.pipeline.process(original, steps), None
+            except Exception as exc:          # pragma: no cover
+                out, err = None, exc
+            results = list(self.pipeline.last_results)
+            self._done_q.put((out, err, results))     # Tk non è thread-safe: niente after() qui
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _poll(self):
+        try:
+            while True:
+                self._done(*self._done_q.get_nowait())
+        except queue.Empty:
+            pass
+        self.after(30, self._poll)
+
+    def _done(self, out, err, results):
+        self._busy = False
+        if err is not None:
+            messagebox.showerror(APP_NAME, f"Errore di elaborazione:\n{err}")
+        elif out is not None:
+            self.result = out
+            self._refresh_view()
+            total = sum(r.seconds for r in results)
+            errors = [(i + 1, r.error) for i, r in enumerate(results) if r.error]
+            msg = f"Elaborato in {total * 1000:.0f} ms – {out.shape[1]}x{out.shape[0]} px"
+            if self.view_upto is not None:
+                msg = (f"VISTA: immagine in ingresso al passo {self.view_upto + 1} – "
+                       + self._edit_hint() + "   |   " + msg)
+            if errors:
+                msg += "   ⚠ " + "; ".join(f"passo {i}: {e}" for i, e in errors)
+            self.status.set(msg)
+        if self._pending:
+            self._pending = False
+            self._start_process()
+
+    def _refresh_view(self):
+        img = self.original if self.show_orig.get() or self.result is None else self.result
+        self.viewer.set_image(img)
+        self._update_hist()
+
+    def _update_hist(self):
+        if not self.show_hist.get() or self.viewer.img8 is None:
+            return
+        i = self._selected_index()
+        region = self.pipeline.steps[i].region if i is not None else None
+        showing_orig = self.show_orig.get() or self.result is None
+        self.hist.set_images(self.viewer.img8, self._orig8, region, showing_original=showing_orig)
+
+    def _toggle_hist(self):
+        if self.show_hist.get():
+            self.hist.pack(side="bottom", fill="x", before=self.viewer)
+            self._update_hist()
+        else:
+            self.hist.pack_forget()
+
+    def _in_lab(self) -> bool:
+        return self.sections.select() == str(self.lab)
+
+    def _typing(self) -> bool:
+        """True se il fuoco è in un campo di testo o la sezione attiva è il laboratorio."""
+        w = self.focus_get()
+        cls = w.winfo_class() if w is not None else ""
+        return self._in_lab() or cls in ("Entry", "TEntry", "Text", "Spinbox", "TSpinbox",
+                                         "TCombobox", "Listbox")
+
+    def _key_toggle_hist(self):
+        if self._typing():
+            return
+        self.show_hist.set(not self.show_hist.get())
+        self._toggle_hist()
+
+    def _hold_original(self, on):
+        if self._typing():
+            return
+        if self.show_orig.get() != on:
+            self.show_orig.set(on)
+            self._refresh_view()
+
+    def _on_hover(self, x, y, rgb):
+        self.pixel.set("" if x is None else f"x={x}  y={y}   RGB={rgb}   zoom {self.viewer.zoom * 100:.0f}%")
+
+    # ============================================ aree di applicazione
+    def _update_area_panel(self):
+        i = self._selected_index()
+        if i is None:
+            self.area_label.config(text="Seleziona un passo della catena")
+            self.viewer.overlay_region = None
+        else:
+            step = self.pipeline.steps[i]
+            self.area_label.config(text="Applicato a: " + describe_region(step.region))
+            self.viewer.overlay_region = step.region
+            if step.region:
+                self.feather_var.set(step.region["feather"])
+                self.invert_var.set(step.region["invert"])
+        self.viewer.redraw()
+        self._update_hist()
+
+    def _edit_hint(self):
+        if not self.edit_mode:
+            return ""
+        if self.edit_mode[0] == "points":
+            return "scegli/trascina i punti, poi 'Fine selezione punti'"
+        if self.viewer.tool == "polygon":
+            return "clic = vertice, doppio clic o Invio = chiudi, Esc = annulla"
+        return "trascina per disegnare l'area (Esc = annulla)"
+
+    def _begin_view_of_step(self, i):
+        self.view_upto = i
+        self.schedule_process()
+
+    def _end_edit(self):
+        self.edit_mode = None
+        self.viewer.set_tool(None)
+        self.viewer.points = []
+        if self.view_upto is not None:
+            self.view_upto = None
+            self.schedule_process()
+
+    def start_region(self, tool):
+        i = self._selected_index()
+        if i is None or self.original is None:
+            messagebox.showinfo(APP_NAME, "Apri un'immagine e seleziona un passo della catena.")
+            return
+        self._end_edit()
+        self.edit_mode = ("region", i)
+        self.viewer.on_region_done = self._region_done
+        self.viewer.set_tool(tool)
+        self._begin_view_of_step(i)
+        self.status.set(self._edit_hint())
+
+    def _region_done(self, region):
+        if not self.edit_mode or self.edit_mode[0] != "region":
+            return
+        i = self.edit_mode[1]
+        try:
+            feather = float(self.feather_var.get())
+        except (tk.TclError, ValueError):
+            feather = 0.0
+        region.update(feather=feather, invert=bool(self.invert_var.get()))
+        self.pipeline.steps[i].region = normalize_region(region)
+        self._end_edit()
+        self._fill_chain(select=i)
+        self.schedule_process()
+
+    def clear_region(self):
+        i = self._selected_index()
+        if i is None:
+            return
+        self._end_edit()
+        self.pipeline.steps[i].region = None
+        self._fill_chain(select=i)
+        self.schedule_process()
+
+    def _region_options_changed(self):
+        i = self._selected_index()
+        if i is None or not self.pipeline.steps[i].region:
+            return
+        try:
+            feather = max(0.0, float(self.feather_var.get()))
+        except (tk.TclError, ValueError):
+            return
+        r = dict(self.pipeline.steps[i].region, feather=feather, invert=bool(self.invert_var.get()))
+        if r != self.pipeline.steps[i].region:
+            self.pipeline.steps[i].region = r
+            self._update_area_panel()
+            self.schedule_process()
+
+    # ========================================== punti (es. prospettiva)
+    def _step_points(self, i):
+        step = self.pipeline.steps[i]
+        f = self.registry.get(step.filter_id)
+        return [[step.params[x] / 100.0, step.params[y] / 100.0] for x, y in f.point_params]
+
+    def start_points(self, i):
+        if self.original is None:
+            messagebox.showinfo(APP_NAME, "Apri prima un'immagine.")
+            return
+        self._end_edit()
+        f = self.registry.get(self.pipeline.steps[i].filter_id)
+        self.edit_mode = ("points", i)
+        self.viewer.max_points = len(f.point_params)
+        self.viewer.point_labels = [f"P{k + 1}" for k in range(len(f.point_params))]
+        self.viewer.points = self._step_points(i)
+        self._last_npts = len(self.viewer.points)
+        self.viewer.on_points_changed = self._points_changed
+        self.viewer.set_tool("points")
+        self._begin_view_of_step(i)
+        self._build_params()
+
+    def reset_points(self):
+        self._last_npts = 0
+        self.viewer.points = []
+        self.viewer.redraw()
+
+    def stop_points(self):
+        i = self.edit_mode[1] if self.edit_mode else None
+        self._end_edit()
+        if i is not None:
+            self._fill_chain(select=i)
+
+    @staticmethod
+    def _order_quad(pts):
+        """Ordina 4 punti: alto-sx, alto-dx, basso-dx, basso-sx."""
+        import math
+        cx = sum(p[0] for p in pts) / 4
+        cy = sum(p[1] for p in pts) / 4
+        pts = sorted(pts, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))   # senso orario (y in giù)
+        start = min(range(4), key=lambda k: pts[k][0] + pts[k][1])
+        return pts[start:] + pts[:start]
+
+    def _points_changed(self, pts, final):
+        if not self.edit_mode or self.edit_mode[0] != "points" or not final:
+            return
+        i = self.edit_mode[1]
+        step = self.pipeline.steps[i]
+        f = self.registry.get(step.filter_id)
+        if len(pts) == 4 and getattr(self, "_last_npts", 4) < 4:
+            pts = self._order_quad(pts)          # appena completati i 4 clic
+            self.viewer.points = [list(p) for p in pts]
+            self.viewer.redraw()
+        self._last_npts = len(pts)
+        for (px, py), (nx, ny) in zip(pts, f.point_params):
+            for name, val in ((nx, px), (ny, py)):
+                v = round(val * 100.0, 2)
+                step.params[name] = v
+                if name in self._param_vars:
+                    self._param_vars[name].set(v)
+                if name in self._param_scales:
+                    self._param_scales[name].set(v)
+        # la vista resta sull'ingresso del passo: ricalcolo solo per aggiornare la cache
+        self.schedule_process()
+
+    # ====================================================== drag & drop
+    def _enable_drop(self):
+        if DND_FILES is None:
+            return
+        try:
+            self.drop_target_register(DND_FILES)
+            self.dnd_bind("<<Drop>>", self._on_drop)
+            self.viewer.empty_text = "Trascina qui un'immagine  oppure  File > Apri immagine… (Ctrl+O)"
+            self.viewer.redraw()
+        except Exception:
+            pass
+
+    def _on_drop(self, event):
+        files = self.tk.splitlist(event.data)          # gestisce percorsi con spazi {…}
+        if not files:
+            return
+        path = files[0]
+        if self._in_lab():
+            if path.lower().endswith(READ_EXT):
+                self.lab.load(path)
+            else:
+                messagebox.showwarning(APP_NAME, "Formato non supportato: " + Path(path).name)
+            return
+        if path.lower().endswith((".json",)):
+            self.open_project(path)
+        elif path.lower().endswith(READ_EXT):
+            self.open_image(path)
+        else:
+            messagebox.showwarning(APP_NAME, f"Formato non supportato:\n{Path(path).name}")
+        if len(files) > 1:
+            self.status.set(self.status.get() + f"   (aperto solo il primo di {len(files)} file)")
+
+    # ======================================================== descrizioni
+    def describe_selected_step(self):
+        i = self._selected_index()
+        if i is None:
+            f = self._selected_lib_filter()
+            if f is None:
+                messagebox.showinfo(APP_NAME, "Seleziona un filtro nella catena o nella libreria.")
+                return
+            return self.describe_filter(f)
+        step = self.pipeline.steps[i]
+        self.describe_filter(self.registry.get(step.filter_id), step, i)
+
+    def describe_filter(self, f, step=None, index=None):
+        if f is None:
+            return
+        win = tk.Toplevel(self)
+        win.title(f"Descrizione – {f.name}")
+        win.transient(self)
+        win.geometry("560x520")
+        txt = tk.Text(win, wrap="word", font=("Segoe UI", 10), padx=12, pady=10,
+                      relief="flat", background="#fafafa")
+        sb = ttk.Scrollbar(win, command=txt.yview)
+        txt.configure(yscrollcommand=sb.set)
+        ttk.Button(win, text="Chiudi", command=win.destroy).pack(side="bottom", pady=6)
+        sb.pack(side="right", fill="y")
+        txt.pack(fill="both", expand=True)
+        txt.tag_configure("h1", font=("Segoe UI", 14, "bold"))
+        txt.tag_configure("h2", font=("Segoe UI", 10, "bold"), spacing1=10)
+        txt.tag_configure("muted", foreground="#666")
+        txt.tag_configure("warn", foreground="#a15c00")
+
+        txt.insert("end", f.name + "\n", "h1")
+        origin = "plug-in" if Path(f.source).parent.name == "plugins" else "filtro integrato"
+        txt.insert("end", f"{f.category}  ·  {origin}  ·  id {f.id}  ·  v{f.version}\n", "muted")
+        txt.insert("end", "\nIn breve\n", "h2")
+        txt.insert("end", f.description + "\n")
+        info = (f.info or "").strip()
+        if info:
+            for block in info.split("\n\n"):
+                block = block.strip()
+                title, _, body = block.partition(":")
+                if title in ("Come funziona", "Quando usarlo", "Attenzione"):
+                    txt.insert("end", "\n" + title + "\n", "h2")
+                    body = " ".join(body.split())
+                    txt.insert("end", body[:1].upper() + body[1:] + "\n",
+                               "warn" if title == "Attenzione" else ())
+                else:
+                    txt.insert("end", "\n" + " ".join(block.split()) + "\n")
+        if f.params:
+            current = step.params if step else f.defaults()
+            head = (f"Parametri usati nel passo {index + 1}" if step else "Parametri (valori predefiniti)")
+            txt.insert("end", "\n" + head + "\n", "h2")
+            for p in f.params:
+                line = f"•  {p.label}: {current.get(p.name, p.default)}"
+                if step and current.get(p.name) != p.default:
+                    line += f"   (predefinito {p.default})"
+                txt.insert("end", line + "\n")
+        if step:
+            txt.insert("end", "\nArea di applicazione\n", "h2")
+            txt.insert("end", describe_region(step.region).capitalize() + "\n")
+        if step and not step.enabled:
+            txt.insert("end", "\nQuesto passo è DISATTIVATO e non viene applicato.\n", "warn")
+        txt.config(state="disabled")
+
+    # ================================================================ file
+    def open_image(self, path=None):
+        path = path or filedialog.askopenfilename(
+            title="Apri immagine",
+            filetypes=[("Immagini", " ".join("*" + e for e in READ_EXT)), ("Tutti i file", "*.*")])
+        if not path:
+            return False
+        try:
+            self.original, self.info = load_image(path)
+        except Exception as exc:
+            messagebox.showerror(APP_NAME, str(exc))
+            return False
+        self.result = None
+        self._orig8 = to_uint8(self.original)
+        self._end_edit()
+        self.pipeline.invalidate()
+        self.title(f"{APP_NAME} – {Path(path).name}")
+        self.viewer.set_image(self.original, keep_view=False)
+        self.status.set(f"Aperta {Path(path).name}  –  SHA-256 {self.info['sha256'][:16]}…")
+        self.schedule_process()
+        return True
+
+    def save_project(self):
+        path = filedialog.asksaveasfilename(title="Salva progetto", defaultextension=".oeproj.json",
+                                            filetypes=[("Progetto OpenEnhance", "*.json")])
+        if not path:
+            return
+        data = self.pipeline.to_dict()
+        data["app"] = f"{APP_NAME} {APP_VERSION}"
+        if self.info:
+            data["source"] = {"path": self.info["path"], "sha256": self.info["sha256"]}
+        Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        self.status.set(f"Progetto salvato: {path}")
+
+    def open_project(self, path=None):
+        path = path or filedialog.askopenfilename(title="Apri progetto",
+                                          filetypes=[("Progetto OpenEnhance", "*.json")])
+        if not path:
+            return
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        warnings = self.pipeline.load_dict(data)
+        src = data.get("source")
+        if src and self.original is None and Path(src["path"]).exists():
+            self.open_image(src["path"])
+        if src and self.info and self.info["sha256"] != src["sha256"]:
+            warnings.append("L'immagine aperta NON corrisponde (SHA-256 diverso) a quella "
+                            "con cui il progetto è stato creato.")
+        self._fill_chain(select=0 if self.pipeline.steps else None)
+        self.schedule_process()
+        if warnings:
+            messagebox.showwarning(APP_NAME, "\n\n".join(warnings))
+
+    def _need_result(self):
+        if self.original is None:
+            messagebox.showinfo(APP_NAME, "Apri prima un'immagine.")
+            return None
+        return self.pipeline.process(self.original)      # sincrono: risultato aggiornato
+
+    def export_image(self):
+        out = self._need_result()
+        if out is None:
+            return
+        path = filedialog.asksaveasfilename(
+            title="Esporta immagine", defaultextension=".png",
+            filetypes=[("PNG (senza perdita)", "*.png"), ("TIFF 16 bit", "*.tif"),
+                       ("JPEG (con perdita!)", "*.jpg"), ("BMP", "*.bmp")])
+        if not path:
+            return
+        save_image(out, path, bits16=path.lower().endswith((".tif", ".tiff")))
+        self.status.set(f"Esportata {path}  –  SHA-256 {sha256_file(path)[:16]}…")
+
+    def export_report(self):
+        out = self._need_result()
+        if out is None:
+            return
+        operator = simpledialog.askstring(APP_NAME, "Operatore (nome e cognome):", parent=self) or ""
+        notes = simpledialog.askstring(APP_NAME, "Note (facoltative):", parent=self) or ""
+        path = filedialog.asksaveasfilename(title="Esporta report", defaultextension=".html",
+                                            filetypes=[("Report HTML", "*.html")])
+        if not path:
+            return
+        html = build_report(self.info, self.original, out, self.pipeline, self.registry, operator, notes)
+        Path(path).write_text(html, encoding="utf-8")
+        if messagebox.askyesno(APP_NAME, "Report salvato. Aprirlo ora?"):
+            os.startfile(path)
+
+    # ============================================================ plug-in
+    def reload_plugins(self):
+        self.registry.load()
+        self.pipeline.invalidate()
+        self._fill_library()
+        self._fill_chain(select=self._selected_index())
+        self.schedule_process()
+        n_err = len(self.registry.errors)
+        self.status.set(f"Plug-in ricaricati: {len(self.registry.filters)} filtri"
+                        + (f", {n_err} errori" if n_err else ""))
+        if n_err:
+            self.show_plugin_errors()
+
+    def open_plugin_folder(self):
+        os.startfile(self.root_dir / "plugins")
+
+    def show_plugin_errors(self):
+        if not self.registry.errors:
+            messagebox.showinfo(APP_NAME, "Nessun errore di caricamento.")
+            return
+        win = tk.Toplevel(self)
+        win.title("Errori di caricamento plug-in")
+        txt = tk.Text(win, width=100, height=30, font=("Consolas", 9))
+        txt.pack(fill="both", expand=True)
+        for path, tb in self.registry.errors:
+            txt.insert("end", f"=== {path}\n{tb}\n\n")
+        txt.config(state="disabled")

@@ -1,0 +1,151 @@
+# OpenEnhance
+
+Software minimale e open source di **image enhancement per la digital forensics**,
+ispirato (in piccolo) a prodotti commerciali come Amped FIVE. Ha un'architettura
+a **plug-in**: ogni filtro è una classe Python in un file, caricata automaticamente.
+
+## Installazione e avvio
+
+```powershell
+pip install -r requirements.txt
+python main.py
+```
+
+Requisiti: Python 3.10+, NumPy, OpenCV, Pillow (Tkinter è già incluso in Python). `tkinterdnd2` è facoltativo e serve solo per trascinare i file nella finestra.
+
+## Funzionalità
+
+| Funzione | Cosa fa |
+|---|---|
+| **Elaborazione non distruttiva** | L'originale non viene mai modificato: i filtri formano una *catena* ricalcolata ogni volta. Si possono riordinare, disattivare, rimuovere passi. Cache dei risultati intermedi. |
+| **Integrità** | SHA-256 del file originale al caricamento, dell'immagine esportata e del codice dei filtri usati. File aperti in sola lettura; orientamento EXIF ignorato (si vedono i pixel come sono memorizzati). |
+| **Ripetibilità** | La catena si salva in un progetto JSON (con hash dell'originale) e si può riapplicare anche da riga di comando. |
+| **Report** | Report HTML autonomo: reperto, hash, ogni passo con i suoi parametri e versione, software usato, anteprime prima/dopo. |
+| **Apertura** | Da menu (Ctrl+O) o **trascinando** un'immagine (o un progetto `.json`) sulla finestra. |
+| **Descrizioni** | Pulsante **ℹ Descrizione** (o F1): spiega come funziona il filtro selezionato, quando usarlo, a cosa fare attenzione e quali parametri sono applicati all'immagine. |
+| **Filtri su un'area** | Ogni passo può essere limitato a un **rettangolo, un'ellisse o un poligono** disegnati sull'immagine, con bordo sfumato e opzione *inverti* (applica fuori dall'area). I filtri statistici (stretching, CLAHE…) calcolano le statistiche sull'area scelta. L'area è salvata nel progetto e descritta nel report. |
+| **Istogramma** | Sotto l'immagine (tasto **H** per mostrarlo/nasconderlo): luminanza o canali RGB, scala lineare o logaritmica, confronto con l'originale (contorno giallo), limitabile all'area del passo selezionato. Statistiche: min/max, media, deviazione standard, mediana, livelli usati, % di pixel saturati a nero/bianco; passando il mouse si legge il conteggio di ogni livello. |
+| **Visualizzazione** | Zoom con la rotella fino a 6400% (interpolazione *nearest* oltre il 100%: si vedono i pixel reali), pan trascinando, valore RGB sotto il cursore, confronto con l'originale tenendo premuto **Spazio**. |
+
+### Filtri inclusi
+
+| Categoria | Filtri |
+|---|---|
+| Regolazioni | Luminosità/Contrasto, Gamma, Livelli, Negativo, Estrai canale (R/G/B, H/S/V, L\*a\*b\*), Bilanciamento colore |
+| Istogramma | Stretching automatico, Equalizzazione, CLAHE |
+| Riduzione rumore | Gaussiana, Mediana, Bilaterale, Non-Local Means, Notch per rumore periodico *(plug-in)* |
+| Nitidezza | Unsharp mask, Laplaciano |
+| Deblur | Deconvoluzione di Wiener per mosso (lunghezza + angolo) e per fuori fuoco (raggio) |
+| Bordi | Sobel, Canny |
+| Geometria | Traslazione (anche sub-pixel), Rotazione, Rifletti, Ridimensiona, Ritaglio, **Trasformazione proiettiva** (4 punti cliccati sull'immagine, proporzioni automatiche o da misure reali, uscita solo area o immagine intera) |
+| Analisi *(plug-in)* | Error Level Analysis, Spettro FFT |
+
+## Scrivere un plug-in
+
+1. Copiare `plugins/_template.py` in `plugins/mio_filtro.py` (i file che iniziano con `_` sono ignorati).
+2. Modificare la classe:
+
+```python
+from core import Filter, Param, luminance
+import numpy as np
+
+class Threshold(Filter):
+    id = "threshold_example"            # univoco, finisce nei progetti
+    name = "Soglia"
+    category = "9. I miei filtri"
+    description = "Binarizza la luminanza."
+    params = [Param.float("level", "Soglia", 0.0, 1.0, 0.5)]
+
+    def apply(self, img, level):          # img: float32 (H, W, 3) in [0, 1]
+        return (luminance(img) > level).astype(np.float32)
+```
+
+3. Nel programma: **Plug-in → Ricarica plug-in** (F5). La GUI genera da sola i
+   controlli per i parametri (`Param.int`, `Param.float`, `Param.bool`, `Param.choice`).
+
+Facoltativi: `info` (descrizione estesa per il pulsante ℹ) e `point_params = [("x1", "y1"), …]` per far scegliere dei punti cliccando sull'immagine (come fa la trasformazione proiettiva). Ogni plug-in può essere limitato a un'area senza scrivere codice aggiuntivo.
+
+Scelte di progetto sul sistema di plug-in:
+
+* un plug-in che va in errore all'import **non blocca** il programma (errore mostrato in *Plug-in → Errori di caricamento*);
+* un plug-in **non può sostituire** un filtro esistente con lo stesso `id` (altrimenti un report potrebbe descrivere un filtro diverso da quello eseguito);
+* l'hash del file sorgente di ogni filtro usato finisce nel report;
+* l'output di `apply` viene sempre normalizzato (shape, tipo, clip a [0,1]), così chi scrive un plug-in può restituire anche `uint8` o immagini in scala di grigi.
+
+## Come usare aree e prospettiva
+
+**Filtro su un'area:** seleziona il passo nella catena → nel riquadro *Area di applicazione*
+scegli ▭ / ◯ / ⬠ e disegna sull'immagine (poligono: clic sui vertici, doppio clic o Invio
+per chiudere, Esc annulla). Durante il disegno la vista mostra l'immagine *in ingresso* a quel
+passo. "Tutta" rimuove l'area. Il tasto destro sposta sempre la vista.
+
+**Trasformazione proiettiva:** aggiungi il filtro → *📐 Scegli i punti sull'immagine* →
+*Azzera* → clicca i 4 angoli dell'oggetto (l'ordine viene sistemato da solo) → trascina i
+punti per rifinire → *✔ Fine selezione punti*. Per una targa italiana usa *Misure reali* 52 × 11.
+
+## Laboratorio di steganalisi e steganografia
+
+Seconda sezione della finestra (scheda in alto). Lavora sui pixel a 8 bit letti direttamente
+dal file, separata dalla catena di enhancement, e **non modifica mai il file aperto**.
+
+**① Steganografia (inserimento)**: nasconde un testo o un file nei bit meno significativi (LSB).
+* 1 o 2 bit per canale; capacità mostrata in tempo reale (es. 800x600 → ~180 KB con 1 bit).
+* Metodo *Sostituzione LSB* (classico) o *LSB matching* (±1, più difficile da rilevare).
+* Posizioni sequenziali o **casuali derivate dalla password**; cifratura facoltativa.
+* Intestazione con identificativo, lunghezza e **CRC32**: in estrazione un'immagine pulita
+  o una password errata danno un messaggio chiaro, mai dati casuali.
+* Mappa delle modifiche, PSNR, pixel cambiati. Il salvataggio è consentito solo in PNG/BMP/TIFF
+  (JPEG/WebP distruggerebbero il messaggio).
+
+**② Steganalisi ed estrazione**
+* **Piani di bit** (0–7, per canale o a colori); passando il mouse si leggono i bit del pixel.
+* **Attacco chi-quadro** di Westfeld-Pfitzmann con grafico: la probabilità che le coppie (2k, 2k+1)
+  siano state equalizzate su porzioni crescenti dell'immagine. Il verdetto si basa sul *plateau*
+  iniziale (non sui picchi isolati) e stima la porzione usata (per eccesso).
+* Statistiche LSB per canale; **estrazione** con riconoscimento automatico delle opzioni.
+
+Limiti (osservati nelle prove): l'attacco rileva la sostituzione sequenziale se il messaggio
+occupa almeno qualche % della capacità (**un breve testo non è rilevabile**), **non** rileva l'LSB
+matching e rileva le posizioni casuali in modo affidabile solo a capacità quasi piena; su
+immagini molto piccole segnala "dati insufficienti"; su immagini con istogramma
+molto liscio può dare picchi alti anche senza messaggio. La cifratura è didattica
+(keystream SHA-256, chiave PBKDF2), non un cifrario autenticato.
+
+Immagini di prova in `esempi/`: `lab_stego_testo_password.png` (password `segreta`),
+`lab_stego_file_sequenziale.png` (file nascosto in chiaro, rilevabile col chi-quadro),
+`lab_copertina.png` (pulita).
+
+## Riga di comando
+
+```powershell
+python main.py --list
+```
+
+```powershell
+python main.py --apply progetto.oeproj.json -i reperto.png -o elaborata.png --report report.html
+```
+
+## Struttura
+
+```
+main.py              avvio GUI / CLI
+core/filter_base.py  API dei filtri (Filter, Param, helper)
+core/registry.py     caricamento dinamico di filters/ e plugins/
+core/pipeline.py     catena non distruttiva, cache, salvataggio JSON
+core/imageio.py      I/O immagini, hash SHA-256, report HTML
+core/region.py       aree di applicazione dei filtri
+core/stego.py        steganografia LSB e steganalisi (senza interfaccia, testato)
+gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py)
+esempi/              immagini di prova
+filters/             filtri built-in (caricati con lo stesso meccanismo dei plug-in)
+plugins/             plug-in esterni + _template.py
+tests/               test automatici:  python -m unittest discover tests
+```
+
+## Limiti noti / sviluppi futuri
+
+* Solo immagini fisse (niente video, quindi niente media/stabilizzazione di fotogrammi).
+* Misure su un piano (lunghezze reali) a partire dalla trasformazione proiettiva.
+* Un filtro che cambia le dimensioni (ruota, ridimensiona…) non può essere limitato a un'area.
+* I parametri del deblur vanno stimati a mano (si potrebbe stimarli dallo spettro FFT).
+* Esportazione a 8 bit (PNG/JPEG/BMP) o 16 bit (TIFF); l'elaborazione interna è in float32.
