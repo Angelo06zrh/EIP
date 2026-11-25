@@ -7,4 +7,5 @@ venv/
 # file generati durante le prove
 *.html
 *.oeproj.json
+*.eip.json
 /output/

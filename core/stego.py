@@ -127,6 +127,9 @@ def _header_len(name: str) -> int:
 
 # ============================================================ cifratura
 def _keystream(password: str, n: int) -> np.ndarray:
+    # Sale e identificativo "OEST" sono costanti del formato fissate nella prima versione
+    # (quando il software si chiamava OpenEnhance): non vanno cambiati, altrimenti le
+    # immagini già create non sarebbero più decifrabili.
     key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), b"OpenEnhance-stego", 100_000)
     blocks = [hashlib.sha256(key + i.to_bytes(8, "big")).digest() for i in range((n + 31) // 32)]
     return np.frombuffer(b"".join(blocks)[:n], np.uint8)

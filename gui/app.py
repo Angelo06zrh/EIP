@@ -1,4 +1,4 @@
-"""Finestra principale di OpenEnhance (Tkinter)."""
+"""Finestra principale di EIP – Enjoying Image Processing (Tkinter)."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from core import Pipeline, Registry, Step, to_uint8
 from core.region import describe_region, normalize_region
-from core.imageio import (APP_NAME, APP_VERSION, READ_EXT, build_report, load_image,
+from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, build_report, load_image,
                           save_image, sha256_file)
 
 from .histogram import HistogramPanel
@@ -36,7 +36,7 @@ class App(_BaseTk):
     def __init__(self, root_dir: Path):
         super().__init__()
         self.root_dir = root_dir
-        self.title(f"{APP_NAME} {APP_VERSION}")
+        self.title(f"{APP_NAME} – {APP_FULLNAME} {APP_VERSION}")
         self.geometry("1400x850")
         self.minsize(1000, 600)
 
@@ -101,7 +101,7 @@ class App(_BaseTk):
 
         h = tk.Menu(m, tearoff=False)
         h.add_command(label="Informazioni", command=lambda: messagebox.showinfo(
-            APP_NAME, f"{APP_NAME} {APP_VERSION}\nSoftware minimale di image enhancement "
+            APP_NAME, f"{APP_NAME} – {APP_FULLNAME} {APP_VERSION}\nSoftware minimale di image enhancement "
                       f"per la digital forensics.\n\nFiltri caricati: {len(self.registry.filters)}"))
         m.add_cascade(label="?", menu=h)
         self.config(menu=m)
@@ -857,8 +857,8 @@ class App(_BaseTk):
         return True
 
     def save_project(self):
-        path = filedialog.asksaveasfilename(title="Salva progetto", defaultextension=".oeproj.json",
-                                            filetypes=[("Progetto OpenEnhance", "*.json")])
+        path = filedialog.asksaveasfilename(title="Salva progetto", defaultextension=".eip.json",
+                                            filetypes=[("Progetto EIP", "*.json")])
         if not path:
             return
         data = self.pipeline.to_dict()
@@ -870,7 +870,7 @@ class App(_BaseTk):
 
     def open_project(self, path=None):
         path = path or filedialog.askopenfilename(title="Apri progetto",
-                                          filetypes=[("Progetto OpenEnhance", "*.json")])
+                                          filetypes=[("Progetto EIP", "*.json")])
         if not path:
             return
         data = json.loads(Path(path).read_text(encoding="utf-8"))

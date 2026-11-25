@@ -19,7 +19,8 @@ import numpy as np
 from .filter_base import ensure_rgb_float, to_uint8
 from .region import describe_region
 
-APP_NAME = "OpenEnhance"
+APP_NAME = "EIP"
+APP_FULLNAME = "Enjoying Image Processing"
 APP_VERSION = "0.1.0"
 
 READ_EXT = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
@@ -122,7 +123,7 @@ th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
 <h1>Report di elaborazione immagine</h1>
 <table>
 <tr><th>Data/ora</th><td>{e(now)}</td></tr>
-<tr><th>Software</th><td>{APP_NAME} {APP_VERSION} - Python {platform.python_version()}, OpenCV {cv2.__version__}, NumPy {np.__version__}</td></tr>
+<tr><th>Software</th><td>{APP_NAME} ({APP_FULLNAME}) {APP_VERSION} - Python {platform.python_version()}, OpenCV {cv2.__version__}, NumPy {np.__version__}</td></tr>
 <tr><th>Operatore</th><td>{e(operator) or '-'}</td></tr>
 </table>
 

@@ -1,4 +1,4 @@
-# OpenEnhance
+# EIP – Enjoying Image Processing
 
 Software minimale e open source di **image enhancement per la digital forensics**,
 ispirato (in piccolo) a prodotti commerciali come Amped FIVE. Ha un'architettura
@@ -123,7 +123,7 @@ python main.py --list
 ```
 
 ```powershell
-python main.py --apply progetto.oeproj.json -i reperto.png -o elaborata.png --report report.html
+python main.py --apply progetto.eip.json -i reperto.png -o elaborata.png --report report.html
 ```
 
 ## Struttura

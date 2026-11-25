@@ -1,5 +1,5 @@
 """
-OpenEnhance - avvio.
+EIP – Enjoying Image Processing - avvio.
 
   python main.py                         apre la GUI
   python main.py foto.jpg                apre la GUI con un'immagine
@@ -59,7 +59,7 @@ def cli_apply(project, inp, out, report):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="OpenEnhance - image enhancement forense minimale")
+    ap = argparse.ArgumentParser(description="EIP (Enjoying Image Processing) - image enhancement forense minimale")
     ap.add_argument("image", nargs="?", help="immagine da aprire nella GUI")
     ap.add_argument("--list", action="store_true", help="elenca i filtri")
     ap.add_argument("--apply", metavar="PROGETTO", help="applica un progetto JSON (senza GUI)")
