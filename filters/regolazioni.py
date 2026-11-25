@@ -81,19 +81,37 @@ class ExtractChannel(Filter):
     id = "extract_channel"
     name = "Estrai canale / Scala di grigi"
     category = "1. Regolazioni"
-    description = ("Mostra un singolo canale come immagine in scala di grigi. "
-                   "Utile perché un dettaglio può essere più leggibile in un solo canale.")
+    version = "1.1"
+    description = ("Mostra un singolo canale come immagine in scala di grigi, con un numero "
+                   "scelto di livelli di grigio (2–256). Utile perché un dettaglio può essere "
+                   "più leggibile in un solo canale.")
     info = """Come funziona: mostra un solo canale dell'immagine (R, G, B, oppure componenti di altri spazi colore: H/S/V, L*a*b*) come immagine in scala di grigi.
 
 Quando usarlo: un dettaglio può avere poco contrasto in luminanza ma molto in un canale specifico (es. scritta rossa su fondo grigio, inchiostri diversi, macchie). Il canale blu è di solito il più rumoroso nelle fotocamere.
 
-Attenzione: nei JPEG i canali di crominanza sono sottocampionati, quindi a* e b* hanno meno risoluzione della luminanza."""
+Livelli di grigio: quante tonalità di grigio usare, da 2 (solo bianco e nero) a 256 (tutte, nessuna riduzione). Il valore v in [0,1] diventa round(v·(N−1))/(N−1), cioè viene portato al più vicino degli N grigi equispaziati tra nero e bianco (posterizzazione). Con pochi livelli si vedono le "curve di livello" dell'intensità e le zone di valore simile, utile per evidenziare contorni sfumati o confrontare aree.
+
+Attenzione: nei JPEG i canali di crominanza sono sottocampionati, quindi a* e b* hanno meno risoluzione della luminanza. Ridurre i livelli elimina informazione: per l'analisi tenere 256 e usare valori bassi solo come visualizzazione."""
     params = [Param.choice("channel", "Canale",
                            ["Luminanza (BT.601)", "Media RGB", "Rosso", "Verde", "Blu",
                             "Tonalità (H)", "Saturazione (S)", "Valore (V)",
-                            "L* (Lab)", "a* (Lab)", "b* (Lab)"])]
+                            "L* (Lab)", "a* (Lab)", "b* (Lab)"]),
+              Param.int("levels", "Livelli di grigio (2–256)", 2, 256, 256)]
 
-    def apply(self, img, channel):
+    @staticmethod
+    def quantize(g, levels):
+        """Porta ogni valore al più vicino di `levels` grigi equispaziati in [0, 1]."""
+        levels = int(levels)
+        if levels >= 256:
+            return g
+        n = levels - 1
+        return np.round(np.clip(g, 0.0, 1.0) * n) / n
+
+    def apply(self, img, channel, levels=256):
+        return self.quantize(self._channel(img, channel), levels)
+
+    @staticmethod
+    def _channel(img, channel):
         if channel.startswith("Luminanza"):
             g = luminance(img)
         elif channel == "Media RGB":

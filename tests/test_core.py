@@ -96,6 +96,21 @@ class TestFilters(unittest.TestCase):
         whole = self.reg.get("perspective").run(img, {**params, "output": "Immagine intera"})
         self.assertGreater(whole.shape[0] * whole.shape[1], out.shape[0] * out.shape[1])
 
+    def test_gray_levels(self):
+        f = self.reg.get("extract_channel")
+        img = sample()
+        full = f.run(img, {"channel": "Media RGB"})                 # default 256 = nessuna riduzione
+        np.testing.assert_allclose(full[..., 0], img.mean(axis=2), atol=1e-6)
+        for n in (2, 3, 16, 255):
+            out = f.run(img, {"channel": "Media RGB", "levels": n})
+            vals = np.unique(out[..., 0])
+            self.assertLessEqual(len(vals), n)
+            np.testing.assert_allclose(vals * (n - 1), np.round(vals * (n - 1)), atol=1e-5)
+            self.assertLessEqual(np.abs(out[..., 0] - full[..., 0]).max(), 0.5 / (n - 1) + 1e-6)
+        bw = f.run(img, {"channel": "Media RGB", "levels": 2})
+        self.assertEqual(set(np.unique(bw).tolist()), {0.0, 1.0})
+        self.assertEqual(f.normalize_params({"channel": "Rosso"})["levels"], 256)  # vecchi progetti
+
 
 class TestPipeline(unittest.TestCase):
     def setUp(self):

@@ -31,7 +31,7 @@ Requisiti: Python 3.10+, NumPy, OpenCV, Pillow (Tkinter è già incluso in Pytho
 
 | Categoria | Filtri |
 |---|---|
-| Regolazioni | Luminosità/Contrasto, Gamma, Livelli, Negativo, Estrai canale (R/G/B, H/S/V, L\*a\*b\*), Bilanciamento colore |
+| Regolazioni | Luminosità/Contrasto, Gamma, Livelli, Negativo, Estrai canale / Scala di grigi (R/G/B, H/S/V, L\*a\*b\*; da 2 a 256 livelli di grigio), Bilanciamento colore |
 | Istogramma | Stretching automatico, Equalizzazione, CLAHE |
 | Riduzione rumore | Gaussiana, Mediana, Bilaterale, Non-Local Means, Notch per rumore periodico *(plug-in)* |
 | Nitidezza | Unsharp mask, Laplaciano |
