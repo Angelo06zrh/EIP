@@ -120,14 +120,32 @@ def render_icon(size):
     return img.resize((size, size), Image.LANCZOS)
 
 
+# font per la scritta, in ordine di preferenza: Windows, macOS, Linux
+BOLD_FONTS = ["segoeuib.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+              "/Library/Fonts/Arial Bold.ttf", "DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "arialbd.ttf"]
+REGULAR_FONTS = ["segoeui.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                 "/Library/Fonts/Arial.ttf", "DejaVuSans.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf"]
+
+
+def load_font(candidates, size):
+    for name in candidates:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)        # ultimo ripiego (Pillow >= 10.1)
+
+
 def render_wordmark(height=512):
     w = round(1560 * height / SIZE)
     img = Image.new("RGBA", (w * 2, height * 2), (255, 255, 255, 0))
     img.paste(render_icon(height * 2), (0, 0))
     d = ImageDraw.Draw(img)
     k = 2 * height / SIZE
-    bold = ImageFont.truetype("segoeuib.ttf", round(250 * k))
-    reg = ImageFont.truetype("segoeui.ttf", round(70 * k))
+    bold = load_font(BOLD_FONTS, round(250 * k))
+    reg = load_font(REGULAR_FONTS, round(70 * k))
     x = 580 * k
     for ch, col in (("E", BG), ("I", ACCENT), ("P", BG)):
         d.text((x, 300 * k), ch, font=bold, fill=col, anchor="ls")

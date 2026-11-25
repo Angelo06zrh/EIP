@@ -15,6 +15,18 @@ python main.py
 
 Requisiti: Python 3.10+, NumPy, OpenCV, Pillow (Tkinter è già incluso in Python). `tkinterdnd2` è facoltativo e serve solo per trascinare i file nella finestra.
 
+**Windows, macOS e Linux.** Il programma funziona sui tre sistemi; le differenze sono gestite in
+`gui/sistema.py`:
+
+| | Windows / Linux | macOS |
+|---|---|---|
+| Scorciatoie | Ctrl+O, Ctrl+Z… | ⌘O, ⌘Z… (funziona anche Ctrl) |
+| Spostare la vista | tasto destro o centrale | clic destro (due dita) o centrale |
+| Font | Segoe UI / DejaVu Sans | Helvetica Neue |
+
+Su Linux, se manca Tkinter: `sudo apt install python3-tk` (Debian/Ubuntu) o `sudo dnf install python3-tkinter` (Fedora).
+Report e cartella dei plug-in si aprono con il programma predefinito del sistema.
+
 ## Funzionalità
 
 | Funzione | Cosa fa |
@@ -138,7 +150,8 @@ core/pipeline.py     catena non distruttiva, cache, salvataggio JSON
 core/imageio.py      I/O immagini, hash SHA-256, report HTML
 core/region.py       aree di applicazione dei filtri
 core/stego.py        steganografia LSB e steganalisi (senza interfaccia, testato)
-gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py)
+gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py,
+                     sistema.py = differenze Windows/macOS/Linux)
 esempi/              immagini di prova
 logo/                logo (SVG, PNG, ICO) e script che lo genera: python logo/genera_logo.py
 filters/             filtri built-in (caricati con lo stesso meccanismo dei plug-in)

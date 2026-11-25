@@ -7,6 +7,8 @@ import numpy as np
 
 from core.region import make_mask, normalize_region
 
+from .sistema import MONO, SANS
+
 COLORS = {"L": "#d0d0d0", "R": "#ff4d4d", "G": "#3ccf4e", "B": "#4d8dff"}
 MODES = ["Luminanza", "RGB", "Rosso", "Verde", "Blu"]
 
@@ -47,7 +49,7 @@ class HistogramPanel(ttk.Frame):
         super().__init__(master, **kw)
         bar = ttk.Frame(self)
         bar.pack(fill="x")
-        ttk.Label(bar, text="Istogramma", font=("Segoe UI", 9, "bold")).pack(side="left")
+        ttk.Label(bar, text="Istogramma", font=(SANS, 9, "bold")).pack(side="left")
         self.mode = tk.StringVar(value="Luminanza")
         cb = ttk.Combobox(bar, values=MODES, textvariable=self.mode, state="readonly", width=10)
         cb.pack(side="left", padx=6)
@@ -62,7 +64,7 @@ class HistogramPanel(ttk.Frame):
                                           command=self._area_toggled)
         self.area_check.pack(side="left")
         self.info = tk.StringVar()
-        ttk.Label(self, textvariable=self.info, font=("Consolas", 9), foreground="#444").pack(
+        ttk.Label(self, textvariable=self.info, font=(MONO, 9), foreground="#444").pack(
             side="bottom", fill="x")
         self.canvas = tk.Canvas(self, height=130, background="#1e1e1e", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)

@@ -17,6 +17,7 @@ from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, build_r
 
 from .histogram import HistogramPanel
 from .stegolab import StegoLab
+from .sistema import MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, open_path, wheel_step
 from .viewer import ImageViewer
 
 # Drag & drop dei file: richiede il pacchetto opzionale tkinterdnd2.
@@ -90,20 +91,20 @@ class App(_BaseTk):
     def _build_menu(self):
         m = tk.Menu(self)
         f = tk.Menu(m, tearoff=False)
-        f.add_command(label="Apri immagine…", accelerator="Ctrl+O", command=self.open_image)
+        f.add_command(label="Apri immagine…", accelerator=MOD_LABEL + "O", command=self.open_image)
         f.add_separator()
         f.add_command(label="Apri progetto…", command=self.open_project)
-        f.add_command(label="Salva progetto…", accelerator="Ctrl+S", command=self.save_project)
+        f.add_command(label="Salva progetto…", accelerator=MOD_LABEL + "S", command=self.save_project)
         f.add_separator()
-        f.add_command(label="Esporta immagine elaborata…", accelerator="Ctrl+E", command=self.export_image)
-        f.add_command(label="Esporta report HTML…", accelerator="Ctrl+R", command=self.export_report)
+        f.add_command(label="Esporta immagine elaborata…", accelerator=MOD_LABEL + "E", command=self.export_image)
+        f.add_command(label="Esporta report HTML…", accelerator=MOD_LABEL + "R", command=self.export_report)
         f.add_separator()
         f.add_command(label="Esci", command=self.destroy)
         m.add_cascade(label="File", menu=f)
 
         e = tk.Menu(m, tearoff=False)
-        e.add_command(label="Annulla", accelerator="Ctrl+Z", command=self.undo)
-        e.add_command(label="Ripeti", accelerator="Ctrl+Y", command=self.redo)
+        e.add_command(label="Annulla", accelerator=MOD_LABEL + "Z", command=self.undo)
+        e.add_command(label="Ripeti", accelerator=MOD_LABEL + "Y", command=self.redo)
         m.add_cascade(label="Modifica", menu=e)
 
         p = tk.Menu(m, tearoff=False)
@@ -130,7 +131,7 @@ class App(_BaseTk):
 
         # --- sinistra: libreria filtri
         left = ttk.Frame(paned, padding=4)
-        ttk.Label(left, text="Filtri disponibili", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(left, text="Filtri disponibili", font=(SANS, 10, "bold")).pack(anchor="w")
         self.lib = ttk.Treeview(left, show="tree", selectmode="browse")
         self.lib.pack(fill="both", expand=True)
         self.lib.bind("<Double-1>", lambda e: self.add_selected_filter())
@@ -163,7 +164,7 @@ class App(_BaseTk):
 
         # --- destra: catena + parametri
         right = ttk.Frame(paned, padding=4)
-        ttk.Label(right, text="Catena di elaborazione", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(right, text="Catena di elaborazione", font=(SANS, 10, "bold")).pack(anchor="w")
         self.chain = ttk.Treeview(right, columns=("on",), show="tree headings", height=10,
                                   selectmode="browse")
         self.chain.heading("#0", text="Filtro")
@@ -206,7 +207,7 @@ class App(_BaseTk):
                         command=self._region_options_changed).pack(side="left", padx=(8, 0))
 
         ttk.Separator(right).pack(fill="x", pady=6)
-        self.param_title = ttk.Label(right, text="Parametri", font=("Segoe UI", 10, "bold"))
+        self.param_title = ttk.Label(right, text="Parametri", font=(SANS, 10, "bold"))
         self.param_title.pack(anchor="w")
         # pannello parametri scorrevole (alcuni filtri hanno molti parametri)
         holder = ttk.Frame(right)
@@ -223,8 +224,8 @@ class App(_BaseTk):
         self._pcanvas.bind("<Configure>", lambda e: self._pcanvas.itemconfigure(win_id, width=e.width))
         def _wheel(e):
             if self._pcanvas.winfo_containing(e.x_root, e.y_root) is not None and                str(self._pcanvas.winfo_containing(e.x_root, e.y_root)).startswith(str(self._pcanvas)):
-                self._pcanvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
-        self.bind_all("<MouseWheel>", _wheel, add="+")
+                self._pcanvas.yview_scroll(-wheel_step(e), "units")
+        bind_wheel(self, _wheel, all_widgets=True)
         paned.add(right, weight=0)
 
         # --- barra di stato
@@ -236,14 +237,14 @@ class App(_BaseTk):
         ttk.Label(sb, textvariable=self.pixel).pack(side="right")
 
     def _bind_keys(self):
-        self.bind("<Control-o>", lambda e: self.lab.open_dialog() if self._in_lab() else self.open_image())
-        self.bind("<Control-s>", lambda e: None if self._in_lab() else self.save_project())
-        self.bind("<Control-e>", lambda e: None if self._in_lab() else self.export_image())
-        self.bind("<Control-r>", lambda e: None if self._in_lab() else self.export_report())
+        bind_shortcut(self, "o", lambda e: self.lab.open_dialog() if self._in_lab() else self.open_image())
+        bind_shortcut(self, "s", lambda e: None if self._in_lab() else self.save_project())
+        bind_shortcut(self, "e", lambda e: None if self._in_lab() else self.export_image())
+        bind_shortcut(self, "r", lambda e: None if self._in_lab() else self.export_report())
         self.bind("<F5>", lambda e: self.reload_plugins())
-        self.bind("<Control-z>", lambda e: self._key_undo())
-        self.bind("<Control-y>", lambda e: self._key_redo())
-        self.bind("<Control-Shift-Z>", lambda e: self._key_redo())
+        bind_shortcut(self, "z", lambda e: self._key_undo())
+        bind_shortcut(self, "y", lambda e: self._key_redo())
+        bind_shortcut(self, "Shift-Z", lambda e: self._key_redo())
         self.bind("<BackSpace>", lambda e: self._key_backspace())
         self.bind("<F1>", lambda e: None if self._in_lab() else self.describe_selected_step())
         self.bind("<KeyPress-h>", lambda e: self._key_toggle_hist())
@@ -621,7 +622,7 @@ class App(_BaseTk):
         if self.edit_mode[0] == "points":
             return "scegli/trascina i punti, poi 'Fine selezione punti'"
         if self.viewer.tool == "polygon":
-            return ("clic = vertice, Backspace/Ctrl+Z = togli l'ultimo, "
+            return (f"clic = vertice, Backspace/{MOD_LABEL}Z = togli l'ultimo, "
                     "doppio clic o Invio = chiudi, Esc = annulla")
         return "trascina per disegnare l'area (Esc = annulla)"
 
@@ -758,7 +759,7 @@ class App(_BaseTk):
         try:
             self.drop_target_register(DND_FILES)
             self.dnd_bind("<<Drop>>", self._on_drop)
-            self.viewer.empty_text = "Trascina qui un'immagine  oppure  File > Apri immagine… (Ctrl+O)"
+            self.viewer.empty_text = f"Trascina qui un'immagine  oppure  File > Apri immagine… ({MOD_LABEL}O)"
             self.viewer.redraw()
         except Exception:
             pass
@@ -802,15 +803,15 @@ class App(_BaseTk):
         win.title(f"Descrizione – {f.name}")
         win.transient(self)
         win.geometry("560x520")
-        txt = tk.Text(win, wrap="word", font=("Segoe UI", 10), padx=12, pady=10,
+        txt = tk.Text(win, wrap="word", font=(SANS, 10), padx=12, pady=10,
                       relief="flat", background="#fafafa")
         sb = ttk.Scrollbar(win, command=txt.yview)
         txt.configure(yscrollcommand=sb.set)
         ttk.Button(win, text="Chiudi", command=win.destroy).pack(side="bottom", pady=6)
         sb.pack(side="right", fill="y")
         txt.pack(fill="both", expand=True)
-        txt.tag_configure("h1", font=("Segoe UI", 14, "bold"))
-        txt.tag_configure("h2", font=("Segoe UI", 10, "bold"), spacing1=10)
+        txt.tag_configure("h1", font=(SANS, 14, "bold"))
+        txt.tag_configure("h2", font=(SANS, 10, "bold"), spacing1=10)
         txt.tag_configure("muted", foreground="#666")
         txt.tag_configure("warn", foreground="#a15c00")
 
@@ -931,7 +932,7 @@ class App(_BaseTk):
         html = build_report(self.info, self.original, out, self.pipeline, self.registry, operator, notes)
         Path(path).write_text(html, encoding="utf-8")
         if messagebox.askyesno(APP_NAME, "Report salvato. Aprirlo ora?"):
-            os.startfile(path)
+            open_path(path)
 
     # ============================================================ plug-in
     def reload_plugins(self):
@@ -947,7 +948,7 @@ class App(_BaseTk):
             self.show_plugin_errors()
 
     def open_plugin_folder(self):
-        os.startfile(self.root_dir / "plugins")
+        open_path(self.root_dir / "plugins")
 
     def show_plugin_errors(self):
         if not self.registry.errors:
@@ -955,7 +956,7 @@ class App(_BaseTk):
             return
         win = tk.Toplevel(self)
         win.title("Errori di caricamento plug-in")
-        txt = tk.Text(win, width=100, height=30, font=("Consolas", 9))
+        txt = tk.Text(win, width=100, height=30, font=(MONO, 9))
         txt.pack(fill="both", expand=True)
         for path, tb in self.registry.errors:
             txt.insert("end", f"=== {path}\n{tb}\n\n")

@@ -9,7 +9,7 @@ Strumenti (attributo ``tool``):
   None       tasto sinistro = pan
   "rect"     trascina per disegnare un rettangolo
   "ellipse"  trascina per disegnare un'ellisse
-  "polygon"  clic = vertice, Backspace / Ctrl+Z = togli l'ultimo vertice,
+  "polygon"  clic = vertice, Backspace / Ctrl+Z (⌘Z su macOS) = togli l'ultimo vertice,
              doppio clic / Invio = chiudi, Esc = annulla
   "points"   clic = nuovo punto (fino a max_points), trascina un punto per spostarlo
 Il tasto destro fa sempre il pan. Le coordinate passate ai callback sono
@@ -21,6 +21,8 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from core import to_uint8
+
+from .sistema import MOD_LABEL, PAN_BUTTONS, SANS, bind_wheel, wheel_step
 
 REGION_COLOR = "#ffd400"
 POINT_COLOR = "#00e5ff"
@@ -36,7 +38,7 @@ class ImageViewer(tk.Canvas):
         self.ox = self.oy = 0.0      # coordinate immagine del pixel in alto a sinistra del canvas
         self._tk = None
         self._drag = None
-        self.empty_text = "File > Apri immagine…  (Ctrl+O)"
+        self.empty_text = f"File > Apri immagine…  ({MOD_LABEL}O)"
 
         # strumenti e sovrapposizioni
         self.tool = None
@@ -51,12 +53,13 @@ class ImageViewer(tk.Canvas):
         self._moving_point = None
 
         self.bind("<Configure>", lambda e: self.redraw())
-        self.bind("<MouseWheel>", self._wheel)
+        bind_wheel(self, self._wheel)
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<B1-Motion>", self._motion)
         self.bind("<ButtonRelease-1>", self._release)
-        self.bind("<ButtonPress-3>", self._pan_start)
-        self.bind("<B3-Motion>", self._pan_move)
+        for b in PAN_BUTTONS:                      # destro (e centrale) = sposta la vista
+            self.bind(f"<ButtonPress-{b}>", self._pan_start)
+            self.bind(f"<B{b}-Motion>", self._pan_move)
         self.bind("<Motion>", self._hover)
         self.bind("<Double-Button-1>", self._double)
         self.bind("<Return>", lambda e: self._finish_polygon())
@@ -127,7 +130,7 @@ class ImageViewer(tk.Canvas):
         self.delete("all")
         if self.img8 is None:
             self.create_text(self.winfo_width() / 2, self.winfo_height() / 2, fill="#888",
-                             text=self.empty_text, font=("Segoe UI", 12))
+                             text=self.empty_text, font=(SANS, 12))
             return
         h, w = self.img8.shape[:2]
         cw, ch = self.winfo_width(), self.winfo_height()
@@ -188,11 +191,11 @@ class ImageViewer(tk.Canvas):
                                  outline=POINT_COLOR, width=2)
                 label = self.point_labels[i] if i < len(self.point_labels) else str(i + 1)
                 self.create_text(x + 10, y - 10, text=label, fill=POINT_COLOR, anchor="w",
-                                 font=("Segoe UI", 10, "bold"))
+                                 font=(SANS, 10, "bold"))
 
     # --- eventi --------------------------------------------------------
     def _wheel(self, e):
-        factor = 1.25 if e.delta > 0 else 0.8
+        factor = 1.25 if wheel_step(e) > 0 else 0.8
         self.set_zoom(self.zoom * factor, e.x, e.y)
 
     def _pan_start(self, e):

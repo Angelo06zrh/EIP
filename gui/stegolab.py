@@ -17,6 +17,7 @@ from core import stego
 from core.imageio import READ_EXT
 
 from .viewer import ImageViewer
+from .sistema import MONO, SANS
 
 BIT_CHANNELS = {"Tutti (a colori)": "RGB", "Rosso": "R", "Verde": "G", "Blu": "B"}
 
@@ -87,7 +88,7 @@ class StegoLab(ttk.Frame):
                        "non viene modificato: il risultato si salva come nuovo file PNG/BMP/TIFF."
                   ).pack(anchor="w", pady=(0, 6))
         ttk.Label(f, text="Messaggio di testo").pack(anchor="w")
-        self.msg = tk.Text(f, height=7, width=40, wrap="word", font=("Segoe UI", 10))
+        self.msg = tk.Text(f, height=7, width=40, wrap="word", font=(SANS, 10))
         self.msg.pack(fill="x")
         self.msg.bind("<KeyRelease>", lambda e: self._update_capacity())
         fr = ttk.Frame(f)
@@ -129,7 +130,7 @@ class StegoLab(ttk.Frame):
         self.save_btn = ttk.Button(f, text="Salva immagine stego…", command=self.save_stego,
                                    state="disabled")
         self.save_btn.pack(fill="x")
-        self.embed_stats = ttk.Label(f, text="", wraplength=330, justify="left", font=("Consolas", 9))
+        self.embed_stats = ttk.Label(f, text="", wraplength=330, justify="left", font=(MONO, 9))
         self.embed_stats.pack(anchor="w", pady=6)
         return f
 
@@ -176,8 +177,8 @@ class StegoLab(ttk.Frame):
         ttk.Label(ex, text="Le opzioni (bit, posizioni, cifratura) vengono riconosciute da sole.",
                   foreground="#777", wraplength=320).pack(anchor="w")
 
-        ttk.Label(f, text="Risultati", font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(8, 0))
-        self.out = tk.Text(f, height=12, width=40, wrap="word", font=("Consolas", 9),
+        ttk.Label(f, text="Risultati", font=(SANS, 9, "bold")).pack(anchor="w", pady=(8, 0))
+        self.out = tk.Text(f, height=12, width=40, wrap="word", font=(MONO, 9),
                            background="#fafafa", relief="flat")
         self.out.pack(fill="both", expand=True)
         self.out.config(state="disabled")
@@ -410,17 +411,17 @@ class StegoLab(ttk.Frame):
         if w < 50:
             return
         l, r, t, b = 40, 10, 20, 22
-        c.create_text(l, 2, anchor="nw", fill="#bbb", font=("Segoe UI", 8),
+        c.create_text(l, 2, anchor="nw", fill="#bbb", font=(SANS, 8),
                       text="Chi-quadro: probabilità di inserimento vs % di immagine analizzata")
         c.create_rectangle(l, t, w - r, h - b, outline="#555")
         for v in (0, 0.5, 0.95, 1):
             y = h - b - v * (h - b - t)
             c.create_line(l, y, w - r, y, fill="#ffd400" if v == 0.95 else "#333",
                           dash=(3, 2) if v == 0.95 else ())
-            c.create_text(l - 4, y, text=f"{v:g}", anchor="e", fill="#999", font=("Segoe UI", 8))
+            c.create_text(l - 4, y, text=f"{v:g}", anchor="e", fill="#999", font=(SANS, 8))
         for v in (0, 25, 50, 75, 100):
             x = l + v / 100 * (w - l - r)
-            c.create_text(x, h - b + 4, text=f"{v}%", anchor="n", fill="#999", font=("Segoe UI", 8))
+            c.create_text(x, h - b + 4, text=f"{v}%", anchor="n", fill="#999", font=(SANS, 8))
         if not self._chart_data:
             c.create_text(w / 2, h / 2, text="(esegui l'attacco chi-quadro)", fill="#777")
             return
