@@ -5,11 +5,12 @@ import json
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from core import Pipeline, Registry, to_uint8
+from core import Pipeline, Registry, Step, to_uint8
 from core.region import describe_region, normalize_region
 from core.imageio import (APP_NAME, APP_VERSION, READ_EXT, build_report, load_image,
                           save_image, sha256_file)
@@ -27,6 +28,8 @@ except Exception:          # pacchetto assente o libreria tkdnd non caricabile
     DND_FILES, _BaseTk = None, tk.Tk
 
 DEBOUNCE_MS = 120
+UNDO_LIMIT = 200          # passi di annullamento conservati
+UNDO_MERGE_S = 1.0       # modifiche allo stesso parametro più ravvicinate = un solo passo
 
 
 class App(_BaseTk):
@@ -54,6 +57,12 @@ class App(_BaseTk):
         self.view_upto: int | None = None   # se valorizzato: mostra l'ingresso del passo view_upto
         self.edit_mode = None               # None | ("region", i) | ("points", i)
         self._done_q: queue.Queue = queue.Queue()   # risultati dal thread di lavoro
+        # annulla / ripeti: istantanee della catena (non dell'immagine, che non cambia mai)
+        self._undo: list[str] = []
+        self._redo: list[str] = []
+        self._chain_now = self._chain_state()
+        self._undo_key = None
+        self._undo_t = 0.0
 
         self._build_menu()
         self._build_layout()
@@ -78,6 +87,11 @@ class App(_BaseTk):
         f.add_separator()
         f.add_command(label="Esci", command=self.destroy)
         m.add_cascade(label="File", menu=f)
+
+        e = tk.Menu(m, tearoff=False)
+        e.add_command(label="Annulla", accelerator="Ctrl+Z", command=self.undo)
+        e.add_command(label="Ripeti", accelerator="Ctrl+Y", command=self.redo)
+        m.add_cascade(label="Modifica", menu=e)
 
         p = tk.Menu(m, tearoff=False)
         p.add_command(label="Ricarica plug-in", accelerator="F5", command=self.reload_plugins)
@@ -214,6 +228,10 @@ class App(_BaseTk):
         self.bind("<Control-e>", lambda e: None if self._in_lab() else self.export_image())
         self.bind("<Control-r>", lambda e: None if self._in_lab() else self.export_report())
         self.bind("<F5>", lambda e: self.reload_plugins())
+        self.bind("<Control-z>", lambda e: self._key_undo())
+        self.bind("<Control-y>", lambda e: self._key_redo())
+        self.bind("<Control-Shift-Z>", lambda e: self._key_redo())
+        self.bind("<BackSpace>", lambda e: self._key_backspace())
         self.bind("<F1>", lambda e: None if self._in_lab() else self.describe_selected_step())
         self.bind("<KeyPress-h>", lambda e: self._key_toggle_hist())
         self.bind("<KeyPress-space>", lambda e: self._hold_original(True))
@@ -384,8 +402,88 @@ class App(_BaseTk):
         self._build_params()
         self.schedule_process()
 
+    # ===================================================== annulla / ripeti
+    def _chain_state(self) -> str:
+        return json.dumps([[s.filter_id, s.params, s.enabled, s.region, s.uid]
+                           for s in self.pipeline.steps], sort_keys=True)
+
+    @staticmethod
+    def _change_key(old: str, new: str):
+        """Chiave per unire modifiche ravvicinate: ("param", uid, nome) se è cambiato un
+        solo parametro di un solo passo (es. trascinando un cursore), altrimenti None."""
+        a, b = json.loads(old), json.loads(new)
+        if len(a) != len(b):
+            return None
+        diff = [(x, y) for x, y in zip(a, b) if x != y]
+        if len(diff) != 1:
+            return None
+        (fa, pa, ea, ra, ua), (fb, pb, eb, rb, ub) = diff[0]
+        if (fa, ea, ra, ua) != (fb, eb, rb, ub):
+            return None
+        names = sorted(k for k in set(pa) | set(pb) if pa.get(k) != pb.get(k))
+        return ("param", ua, tuple(names))
+
+    def _record_undo(self):
+        """Confronta la catena con l'ultima istantanea e, se è cambiata, la memorizza."""
+        now = self._chain_state()
+        if now == self._chain_now:
+            return
+        key = self._change_key(self._chain_now, now)
+        t = time.monotonic()
+        merge = key is not None and key == self._undo_key and t - self._undo_t < UNDO_MERGE_S
+        if not merge:
+            self._undo.append(self._chain_now)
+            del self._undo[:-UNDO_LIMIT]
+        self._redo.clear()
+        self._chain_now, self._undo_key, self._undo_t = now, key, t
+
+    def _restore_chain(self, state: str):
+        sel = self._selected_index()
+        self._end_edit()
+        self.pipeline.steps = [Step(fid, params, enabled, region, uid)
+                               for fid, params, enabled, region, uid in json.loads(state)]
+        self._chain_now, self._undo_key = state, None
+        n = len(self.pipeline.steps)
+        self._fill_chain(select=None if not n else min(sel if sel is not None else n - 1, n - 1))
+        self.schedule_process()
+
+    def undo(self):
+        if self.viewer.undo_vertex():          # mentre si disegna un poligono
+            return
+        self._record_undo()
+        if not self._undo:
+            self.status.set("Niente da annullare")
+            return
+        self._redo.append(self._chain_now)
+        self._restore_chain(self._undo.pop())
+        self.status.set(f"Annullato ({len(self._undo)} passi ancora annullabili)")
+
+    def redo(self):
+        self._record_undo()
+        if not self._redo:
+            self.status.set("Niente da ripetere")
+            return
+        redo = self._redo[:]
+        self._undo.append(self._chain_now)
+        self._restore_chain(redo.pop())
+        self._redo = redo
+        self.status.set("Ripetuto")
+
+    def _key_undo(self):
+        if not self._typing():
+            self.undo()
+
+    def _key_redo(self):
+        if not self._typing():
+            self.redo()
+
+    def _key_backspace(self):
+        if not self._typing():
+            self.viewer.undo_vertex()
+
     # ========================================================= elaborazione
     def schedule_process(self):
+        self._record_undo()
         if self._job:
             self.after_cancel(self._job)
         self._job = self.after(DEBOUNCE_MS, self._start_process)
@@ -510,7 +608,8 @@ class App(_BaseTk):
         if self.edit_mode[0] == "points":
             return "scegli/trascina i punti, poi 'Fine selezione punti'"
         if self.viewer.tool == "polygon":
-            return "clic = vertice, doppio clic o Invio = chiudi, Esc = annulla"
+            return ("clic = vertice, Backspace/Ctrl+Z = togli l'ultimo, "
+                    "doppio clic o Invio = chiudi, Esc = annulla")
         return "trascina per disegnare l'area (Esc = annulla)"
 
     def _begin_view_of_step(self, i):

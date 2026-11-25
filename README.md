@@ -25,6 +25,7 @@ Requisiti: Python 3.10+, NumPy, OpenCV, Pillow (Tkinter è già incluso in Pytho
 | **Descrizioni** | Pulsante **ℹ Descrizione** (o F1): spiega come funziona il filtro selezionato, quando usarlo, a cosa fare attenzione e quali parametri sono applicati all'immagine. |
 | **Filtri su un'area** | Ogni passo può essere limitato a un **rettangolo, un'ellisse o un poligono** disegnati sull'immagine, con bordo sfumato e opzione *inverti* (applica fuori dall'area). I filtri statistici (stretching, CLAHE…) calcolano le statistiche sull'area scelta. L'area è salvata nel progetto e descritta nel report. |
 | **Istogramma** | Sotto l'immagine (tasto **H** per mostrarlo/nasconderlo): luminanza o canali RGB, scala lineare o logaritmica, confronto con l'originale (contorno giallo), limitabile all'area del passo selezionato. Statistiche: min/max, media, deviazione standard, mediana, livelli usati, % di pixel saturati a nero/bianco; passando il mouse si legge il conteggio di ogni livello. |
+| **Annulla / Ripeti** | **Ctrl+Z** / **Ctrl+Y** (anche dal menu *Modifica*): annullano qualsiasi modifica alla catena (aggiunta, rimozione, ordine, attivazione, parametri, aree). Le regolazioni continue di un cursore contano come un solo passo. |
 | **Visualizzazione** | Zoom con la rotella fino a 6400% (interpolazione *nearest* oltre il 100%: si vedono i pixel reali), pan trascinando, valore RGB sotto il cursore, confronto con l'originale tenendo premuto **Spazio**. |
 
 ### Filtri inclusi
@@ -75,8 +76,8 @@ Scelte di progetto sul sistema di plug-in:
 ## Come usare aree e prospettiva
 
 **Filtro su un'area:** seleziona il passo nella catena → nel riquadro *Area di applicazione*
-scegli ▭ / ◯ / ⬠ e disegna sull'immagine (poligono: clic sui vertici, doppio clic o Invio
-per chiudere, Esc annulla). Durante il disegno la vista mostra l'immagine *in ingresso* a quel
+scegli ▭ / ◯ / ⬠ e disegna sull'immagine (poligono: clic sui vertici, **Backspace** o
+**Ctrl+Z** tolgono l'ultimo vertice, doppio clic o Invio per chiudere, Esc annulla). Durante il disegno la vista mostra l'immagine *in ingresso* a quel
 passo. "Tutta" rimuove l'area. Il tasto destro sposta sempre la vista.
 
 **Trasformazione proiettiva:** aggiungi il filtro → *📐 Scegli i punti sull'immagine* →

@@ -9,7 +9,8 @@ Strumenti (attributo ``tool``):
   None       tasto sinistro = pan
   "rect"     trascina per disegnare un rettangolo
   "ellipse"  trascina per disegnare un'ellisse
-  "polygon"  clic = vertice, doppio clic / Invio = chiudi, Esc = annulla
+  "polygon"  clic = vertice, Backspace / Ctrl+Z = togli l'ultimo vertice,
+             doppio clic / Invio = chiudi, Esc = annulla
   "points"   clic = nuovo punto (fino a max_points), trascina un punto per spostarlo
 Il tasto destro fa sempre il pan. Le coordinate passate ai callback sono
 normalizzate (0..1) rispetto all'immagine visualizzata.
@@ -102,6 +103,14 @@ class ImageViewer(tk.Canvas):
     def cancel_draft(self):
         self._draft = None
         self.redraw()
+
+    def undo_vertex(self) -> bool:
+        """Toglie l'ultimo vertice del poligono in corso. False se non c'è nulla da togliere."""
+        if self.tool != "polygon" or not self._draft:
+            return False
+        self._draft = self._draft[:-1] or None
+        self.redraw()
+        return True
 
     # --- conversioni ---------------------------------------------------
     def _to_norm(self, x, y):
