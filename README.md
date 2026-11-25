@@ -1,3 +1,5 @@
+<p align="center"><img src="logo/logo_wordmark.png" alt="EIP – Enjoying Image Processing" width="420"></p>
+
 # EIP – Enjoying Image Processing
 
 Software minimale e open source di **image enhancement per la digital forensics**,
@@ -138,6 +140,7 @@ core/region.py       aree di applicazione dei filtri
 core/stego.py        steganografia LSB e steganalisi (senza interfaccia, testato)
 gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py)
 esempi/              immagini di prova
+logo/                logo (SVG, PNG, ICO) e script che lo genera: python logo/genera_logo.py
 filters/             filtri built-in (caricati con lo stesso meccanismo dei plug-in)
 plugins/             plug-in esterni + _template.py
 tests/               test automatici:  python -m unittest discover tests

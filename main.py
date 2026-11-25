@@ -75,6 +75,13 @@ def main():
             ap.error("--apply richiede -i e -o")
         return cli_apply(a.apply, a.input, a.output, a.report)
 
+    if sys.platform == "win32":
+        # identità propria: la barra delle applicazioni mostra il logo di EIP e non quello di Python
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("EIP.EnjoyingImageProcessing")
+        except Exception:
+            pass
     from gui.app import App
     app = App(ROOT)
     if a.image:

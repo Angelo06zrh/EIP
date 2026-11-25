@@ -37,6 +37,7 @@ class App(_BaseTk):
         super().__init__()
         self.root_dir = root_dir
         self.title(f"{APP_NAME} – {APP_FULLNAME} {APP_VERSION}")
+        self._set_icon(root_dir / "logo")
         self.geometry("1400x850")
         self.minsize(1000, 600)
 
@@ -74,6 +75,18 @@ class App(_BaseTk):
         self._poll()
 
     # ================================================================ UI
+    def _set_icon(self, folder: Path):
+        """Icona della finestra (e della barra delle applicazioni) dal logo, se presente."""
+        try:
+            if os.name == "nt" and (folder / "eip.ico").exists():
+                self.iconbitmap(default=str(folder / "eip.ico"))
+            self._icons = [tk.PhotoImage(file=str(folder / f"logo_{n}.png")) for n in (256, 64)
+                           if (folder / f"logo_{n}.png").exists()]
+            if self._icons:
+                self.iconphoto(True, *self._icons)
+        except tk.TclError:
+            pass                      # senza logo il programma funziona lo stesso
+
     def _build_menu(self):
         m = tk.Menu(self)
         f = tk.Menu(m, tearoff=False)

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>EIP – Enjoying Image Processing</title>
+  <rect width="512" height="512" rx="112" fill="#0f2238"/>
+  <clipPath id="lens"><circle cx="215" cy="215" r="124"/></clipPath>
+  <g clip-path="url(#lens)">
+    <rect x="91" y="91" width="248" height="248" fill="#0f2238"/>
+    <rect x="93.0" y="93.0" width="37.3" height="37.3" rx="3" fill="#5f5f5f"/>
+    <rect x="134.3" y="93.0" width="37.3" height="37.3" rx="3" fill="#585858"/>
+    <rect x="175.7" y="93.0" width="37.3" height="37.3" rx="3" fill="#5c5c5c"/>
+    <rect x="217.0" y="93.0" width="37.3" height="37.3" rx="3" fill="#3c5d73"/>
+    <rect x="258.3" y="93.0" width="37.3" height="37.3" rx="3" fill="#0e3550"/>
+    <rect x="299.7" y="93.0" width="37.3" height="37.3" rx="3" fill="#284c64"/>
+    <rect x="93.0" y="134.3" width="37.3" height="37.3" rx="3" fill="#595959"/>
+    <rect x="134.3" y="134.3" width="37.3" height="37.3" rx="3" fill="#5d5d5d"/>
+    <rect x="175.7" y="134.3" width="37.3" height="37.3" rx="3" fill="#6c6c6c"/>
+    <rect x="217.0" y="134.3" width="37.3" height="37.3" rx="3" fill="#143a54"/>
+    <rect x="258.3" y="134.3" width="37.3" height="37.3" rx="3" fill="#2d5168"/>
+    <rect x="299.7" y="134.3" width="37.3" height="37.3" rx="3" fill="#8ea6b2"/>
+    <rect x="93.0" y="175.7" width="37.3" height="37.3" rx="3" fill="#5e5e5e"/>
+    <rect x="134.3" y="175.7" width="37.3" height="37.3" rx="3" fill="#6d6d6d"/>
+    <rect x="175.7" y="175.7" width="37.3" height="37.3" rx="3" fill="#666666"/>
+    <rect x="217.0" y="175.7" width="37.3" height="37.3" rx="3" fill="#33566c"/>
+    <rect x="258.3" y="175.7" width="37.3" height="37.3" rx="3" fill="#94abb7"/>
+    <rect x="299.7" y="175.7" width="37.3" height="37.3" rx="3" fill="#668394"/>
+    <rect x="93.0" y="217.0" width="37.3" height="37.3" rx="3" fill="#6e6e6e"/>
+    <rect x="134.3" y="217.0" width="37.3" height="37.3" rx="3" fill="#676767"/>
+    <rect x="175.7" y="217.0" width="37.3" height="37.3" rx="3" fill="#6b6b6b"/>
+    <rect x="217.0" y="217.0" width="37.3" height="37.3" rx="3" fill="#9ab0bb"/>
+    <rect x="258.3" y="217.0" width="37.3" height="37.3" rx="3" fill="#ff8a3d"/>
+    <rect x="299.7" y="217.0" width="37.3" height="37.3" rx="3" fill="#869eac"/>
+    <rect x="93.0" y="258.3" width="37.3" height="37.3" rx="3" fill="#686868"/>
+    <rect x="134.3" y="258.3" width="37.3" height="37.3" rx="3" fill="#6c6c6c"/>
+    <rect x="175.7" y="258.3" width="37.3" height="37.3" rx="3" fill="#7b7b7b"/>
+    <rect x="217.0" y="258.3" width="37.3" height="37.3" rx="3" fill="#728d9d"/>
+    <rect x="258.3" y="258.3" width="37.3" height="37.3" rx="3" fill="#8ba3b0"/>
+    <rect x="299.7" y="258.3" width="37.3" height="37.3" rx="3" fill="#ecf8fb"/>
+    <rect x="93.0" y="299.7" width="37.3" height="37.3" rx="3" fill="#6d6d6d"/>
+    <rect x="134.3" y="299.7" width="37.3" height="37.3" rx="3" fill="#7c7c7c"/>
+    <rect x="175.7" y="299.7" width="37.3" height="37.3" rx="3" fill="#757575"/>
+    <rect x="217.0" y="299.7" width="37.3" height="37.3" rx="3" fill="#91a8b5"/>
+    <rect x="258.3" y="299.7" width="37.3" height="37.3" rx="3" fill="#f2fdff"/>
+    <rect x="299.7" y="299.7" width="37.3" height="37.3" rx="3" fill="#c4d5dc"/>
+  </g>
+  <line x1="311.9" y1="311.9" x2="432" y2="432" stroke="#2ec5d9" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="215" cy="215" r="137.0" fill="none" stroke="#2ec5d9" stroke-width="26"/>
+</svg>
