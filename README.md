@@ -163,6 +163,7 @@ tests/               test automatici:  python -m unittest discover tests
 
 * Solo immagini fisse (niente video, quindi niente media/stabilizzazione di fotogrammi).
 * Misure su un piano (lunghezze reali) a partire dalla trasformazione proiettiva.
-* Un filtro che cambia le dimensioni (ruota, ridimensiona…) non può essere limitato a un'area.
+* I filtri geometrici (traslazione, rotazione, rifletti, ridimensiona, ritaglio, prospettiva) agiscono
+  sempre sull'intera immagine: per loro il riquadro *Area di applicazione* è disattivato.
 * I parametri del deblur vanno stimati a mano (si potrebbe stimarli dallo spettro FFT).
 * Esportazione a 8 bit (PNG/JPEG/BMP) o 16 bit (TIFF); l'elaborazione interna è in float32.

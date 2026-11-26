@@ -166,7 +166,34 @@ class TestPipeline(unittest.TestCase):
         p.steps[0].region = {"shape": "rect", "points": [[0.2, 0.2], [0.6, 0.6]]}
         img = sample()
         np.testing.assert_array_equal(p.process(img), img)     # passo saltato…
-        self.assertIn("dimensioni", p.last_results[0].error)    # …con errore esplicito
+        self.assertIn("intera immagine", p.last_results[0].error)    # …con errore esplicito
+
+    def test_whole_image_filters(self):
+        geo = {"translate", "rotate", "flip", "resize", "crop", "perspective"}
+        flagged = {fid for fid, f in self.reg.filters.items() if f.whole_image}
+        self.assertEqual(flagged, geo)
+        # un progetto vecchio con un'area su un filtro geometrico: area ignorata con avviso
+        p = Pipeline(self.reg)
+        w = p.load_dict({"steps": [{"filter": "crop", "params": {"left": 10},
+                                    "region": {"shape": "rect", "points": [[0.1, 0.1], [0.5, 0.5]]}},
+                                   {"filter": "gamma", "params": {"gamma": 2.0},
+                                    "region": {"shape": "rect", "points": [[0.1, 0.1], [0.5, 0.5]]}}]})
+        self.assertIsNone(p.steps[0].region)
+        self.assertIsNotNone(p.steps[1].region)             # gli altri filtri mantengono l'area
+        self.assertTrue(any("intera immagine" in x for x in w))
+        img = sample(64, 80)
+        out = p.process(img)
+        self.assertEqual(out.shape[1], 80 - int(80 * 0.10))   # ritaglio applicato davvero
+        self.assertTrue(all(r.error is None for r in p.last_results))
+
+    def test_flip_resize_crop_do_what_they_say(self):
+        img = sample(40, 60)
+        flip = self.reg.get("flip").run(img, {"axis": "Orizzontale"})
+        np.testing.assert_array_equal(flip, img[:, ::-1])
+        self.assertEqual(self.reg.get("resize").run(img, {"scale": 2.0}).shape[:2], (80, 120))
+        self.assertEqual(self.reg.get("resize").run(img, {"scale": 0.5}).shape[:2], (20, 30))
+        crop = self.reg.get("crop").run(img, {"left": 50, "top": 25})
+        np.testing.assert_array_equal(crop, img[10:, 30:])
 
     def test_missing_filter_is_kept(self):
         p = Pipeline(self.reg)

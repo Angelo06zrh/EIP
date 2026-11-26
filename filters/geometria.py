@@ -17,6 +17,7 @@ BORDERS = {"Nero": cv2.BORDER_CONSTANT, "Replica bordo": cv2.BORDER_REPLICATE,
 
 class Translate(Filter):
     id = "translate"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Traslazione"
     category = "7. Geometria"
     description = "Sposta l'immagine di (dx, dy) pixel; consente spostamenti sub-pixel."
@@ -40,6 +41,7 @@ Attenzione: con interpolazione diversa da "nearest" i valori dei pixel vengono r
 
 class Rotate(Filter):
     id = "rotate"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Rotazione"
     category = "7. Geometria"
     description = "Ruota attorno al centro (angolo positivo = antiorario)."
@@ -68,6 +70,7 @@ Attenzione: ogni rotazione non multipla di 90° interpola e ammorbidisce leggerm
 
 class Flip(Filter):
     id = "flip"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Rifletti"
     category = "7. Geometria"
     description = "Specchia l'immagine (es. riflessa da uno specchio o vetrina)."
@@ -85,11 +88,14 @@ Attenzione: documentare sempre l'uso, per non presentare per errore un'immagine 
 
 class Resize(Filter):
     id = "resize"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Ridimensiona"
     category = "7. Geometria"
     description = ("Cambia la risoluzione. Attenzione: l'ingrandimento NON aggiunge informazione, "
                    "interpola soltanto quella esistente.")
     info = """Come funziona: cambia il numero di pixel interpolando (nearest, bilineare, bicubica, Lanczos). In riduzione si usa la media per area per evitare aliasing.
+
+Fattore di scala: 2 raddoppia larghezza e altezza, 0.5 le dimezza. La vista si adatta alla finestra, quindi l'immagine può sembrare uguale: le nuove dimensioni si leggono nella barra di stato in basso (es. "1472x2208 px") e con lo zoom al 100%.
 
 Quando usarlo: ingrandire una regione per presentarla, uniformare la scala di due immagini.
 
@@ -110,10 +116,11 @@ Attenzione: l'ingrandimento NON aggiunge informazione: interpolazioni "morbide" 
 
 class Crop(Filter):
     id = "crop"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Ritaglio"
     category = "7. Geometria"
     description = "Ritaglia rimuovendo una percentuale dai quattro lati."
-    info = """Come funziona: elimina una percentuale dell'immagine da ciascun lato.
+    info = """Come funziona: ogni cursore indica quanta parte dell'immagine eliminare da quel lato, in percentuale della larghezza (Sinistra, Destra) o dell'altezza (Alto, Basso). Esempio: Sinistra 30% e Destra 20% tengono la fascia centrale larga il 50%. Con tutti i valori a 0 l'immagine resta intera.
 
 Quando usarlo: isolare la regione di interesse prima di altri filtri (gli stretching automatici e le equalizzazioni lavorano meglio senza zone irrilevanti).
 
@@ -139,6 +146,7 @@ MAX_SIDE = 8000          # limite di sicurezza sulle dimensioni dell'uscita
 
 class Perspective(Filter):
     id = "perspective"
+    whole_image = True        # agisce sempre sull'intera immagine
     name = "Trasformazione proiettiva (prospettiva)"
     category = "7. Geometria"
     description = ("Raddrizza un quadrilatero visto in prospettiva (targa, documento, insegna, "

@@ -198,10 +198,14 @@ class App(_BaseTk):
         self.area_label.pack(anchor="w")
         ab = ttk.Frame(area)
         ab.pack(fill="x", pady=2)
+        self._area_widgets = []          # disattivati per i filtri che agiscono su tutta l'immagine
         for txt, tool in (("▭ Rettangolo", "rect"), ("◯ Ellisse", "ellipse"), ("⬠ Poligono", "polygon")):
-            ttk.Button(ab, text=txt, command=lambda t=tool: self.start_region(t)).pack(
-                side="left", padx=1, fill="x", expand=True)
-        ttk.Button(ab, text="Tutta", command=self.clear_region, width=6).pack(side="left", padx=1)
+            b = ttk.Button(ab, text=txt, command=lambda t=tool: self.start_region(t))
+            b.pack(side="left", padx=1, fill="x", expand=True)
+            self._area_widgets.append(b)
+        b = ttk.Button(ab, text="Tutta", command=self.clear_region, width=6)
+        b.pack(side="left", padx=1)
+        self._area_widgets.append(b)
         ar = ttk.Frame(area)
         ar.pack(fill="x")
         ttk.Label(ar, text="Sfumatura bordo (px)").pack(side="left")
@@ -209,11 +213,14 @@ class App(_BaseTk):
         fs = ttk.Spinbox(ar, from_=0, to=200, increment=1, width=5, textvariable=self.feather_var,
                          command=self._region_options_changed)
         fs.pack(side="left", padx=4)
+        self._area_widgets.append(fs)
         fs.bind("<Return>", lambda e: self._region_options_changed())
         fs.bind("<FocusOut>", lambda e: self._region_options_changed())
         self.invert_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(ar, text="Inverti (fuori dall'area)", variable=self.invert_var,
-                        command=self._region_options_changed).pack(side="left", padx=(8, 0))
+        cb = ttk.Checkbutton(ar, text="Inverti (fuori dall'area)", variable=self.invert_var,
+                             command=self._region_options_changed)
+        cb.pack(side="left", padx=(8, 0))
+        self._area_widgets.append(cb)
 
         ttk.Separator(right).pack(fill="x", pady=6)
         self.param_title = ttk.Label(right, text="Parametri", font=(SANS, 10, "bold"))
@@ -610,7 +617,9 @@ class App(_BaseTk):
             self._start_process()
 
     def _refresh_view(self):
+        showing_orig = self.show_orig.get() and self.result is not None
         img = self.original if self.show_orig.get() or self.result is None else self.result
+        self.viewer.badge = "ORIGINALE (senza filtri)" if showing_orig and self.pipeline.steps else ""
         self.viewer.set_image(img)
         self._update_hist()
 
@@ -700,9 +709,25 @@ class App(_BaseTk):
         if i is None:
             self.area_label.config(text="Seleziona un passo della catena")
             self.viewer.overlay_region = None
+            for w in self._area_widgets:
+                w.state(["!disabled"])
         else:
             step = self.pipeline.steps[i]
-            self.area_label.config(text="Applicato a: " + describe_region(step.region))
+            f = self.registry.get(step.filter_id)
+            whole = bool(f and f.whole_image)
+            for w in self._area_widgets:
+                w.state(["disabled"] if whole else ["!disabled"])
+            if whole and step.region:
+                # area rimasta da prima (o da un vecchio progetto): non ha senso, si toglie
+                step.region = None
+                self.chain.item(str(i), text=f"{i + 1}. {f.name}")
+                self.status.set(f"Area rimossa: «{f.name}» agisce sempre sull'intera immagine")
+                self.schedule_process()
+            if whole:
+                self.area_label.config(text=f"«{f.name}» agisce sempre sull'intera immagine: "
+                                            "non si può limitare a un'area.")
+            else:
+                self.area_label.config(text="Applicato a: " + describe_region(step.region))
             self.viewer.overlay_region = step.region
             if step.region:
                 self.feather_var.set(step.region["feather"])
@@ -734,6 +759,8 @@ class App(_BaseTk):
 
     def start_region(self, tool):
         i = self._selected_index()
+        if i is not None and getattr(self.registry.get(self.pipeline.steps[i].filter_id), "whole_image", False):
+            return
         if i is None or self.original is None:
             messagebox.showinfo(APP_NAME, "Apri un'immagine e seleziona un passo della catena.")
             return

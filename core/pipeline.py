@@ -145,6 +145,10 @@ class Pipeline:
                                 f"ma non verrà eseguito.")
             else:
                 params = f.normalize_params(params)
-            self.steps.append(Step(fid, params, bool(raw.get("enabled", True)),
-                                   normalize_region(raw.get("region"))))
+            region = normalize_region(raw.get("region"))
+            if region and f is not None and f.whole_image:
+                warnings.append(f"«{f.name}» agisce sempre sull'intera immagine: l'area "
+                                "salvata nel progetto per questo passo è stata ignorata.")
+                region = None
+            self.steps.append(Step(fid, params, bool(raw.get("enabled", True)), region))
         return warnings

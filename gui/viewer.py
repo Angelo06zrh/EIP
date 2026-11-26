@@ -46,6 +46,7 @@ class ImageViewer(tk.Canvas):
         self.on_points_changed = None  # callback(list di [x, y]), final: bool
         self.max_points = 4
         self.overlay_region = None   # regione da mostrare (normalizzata)
+        self.badge = ""              # etichetta in alto a sinistra (es. "ORIGINALE")
         self.points: list[list[float]] = []
         self.point_labels: list[str] = []
         self._draft = None           # disegno in corso: lista di punti normalizzati
@@ -147,6 +148,12 @@ class ImageViewer(tk.Canvas):
             self._tk = ImageTk.PhotoImage(crop)
             self.create_image((x0 - self.ox) * z, (y0 - self.oy) * z, image=self._tk, anchor="nw")
         self._draw_overlays()
+        if self.badge:
+            t = self.create_text(12, 10, text=self.badge, anchor="nw", fill="#1e1e1e",
+                                 font=(SANS, 10, "bold"))
+            x0b, y0b, x1b, y1b = self.bbox(t)
+            r = self.create_rectangle(x0b - 6, y0b - 3, x1b + 6, y1b + 3, fill="#ffd54a", outline="")
+            self.tag_lower(r, t)
 
     def _draw_shape(self, shape, pts, dash=(6, 4), color=REGION_COLOR, closed=True):
         cpts = [self._to_canvas(*p) for p in pts]

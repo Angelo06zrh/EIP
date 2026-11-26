@@ -101,6 +101,9 @@ class Filter:
     # la GUI mostra un pulsante per sceglierli cliccando sull'immagine.
     # Es.: point_params = [("x1", "y1"), ("x2", "y2")]
     point_params: Sequence[tuple[str, str]] = ()
+    # True per i filtri che agiscono sempre sull'intera immagine (es. geometrici:
+    # ritaglio, ridimensiona, rotazione…): la GUI non permette di limitarli a un'area.
+    whole_image: bool = False
     version: str = "1.0"
 
     # valorizzato dal loader: da quale file proviene il filtro

@@ -82,6 +82,9 @@ def apply_in_region(flt, img: np.ndarray, params: dict, region: dict) -> np.ndar
     region = normalize_region(region)
     if region is None:
         return flt.run(img, params)
+    if getattr(flt, "whole_image", False):
+        raise ValueError(f"«{flt.name}» agisce sempre sull'intera immagine: "
+                         "non può essere limitato a un'area")
     h, w = img.shape[:2]
     mask = make_mask(h, w, region)
     ys, xs = np.nonzero(mask > 1e-3)
