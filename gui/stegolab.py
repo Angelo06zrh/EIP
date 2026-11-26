@@ -62,9 +62,12 @@ class StegoLab(ttk.Frame):
         right = ttk.Frame(paned)
         bar = ttk.Frame(right, padding=(4, 2))
         bar.pack(fill="x")
-        ttk.Label(bar, text="Mostra:").pack(side="left")
+        # selettore della vista: compare solo quando c'è più di una cosa da mostrare
+        # (piano di bit, immagine stego, mappa delle modifiche)
+        self.view_box = ttk.Frame(bar)
+        ttk.Label(self.view_box, text="Vista:").pack(side="left")
         self.view_var = tk.StringVar(value="Immagine")
-        self.view_cb = ttk.Combobox(bar, textvariable=self.view_var, state="readonly", width=34)
+        self.view_cb = ttk.Combobox(self.view_box, textvariable=self.view_var, state="readonly", width=34)
         self.view_cb.pack(side="left", padx=4)
         self.view_cb.bind("<<ComboboxSelected>>", lambda e: self._show())
         ttk.Button(bar, text="Adatta", command=lambda: self.viewer.fit()).pack(side="right")
@@ -207,6 +210,10 @@ class StegoLab(ttk.Frame):
         if self.stego_img is not None:
             views += ["Immagine stego (non salvata)", "Mappa delle modifiche (bianco = cambiato)"]
         self.view_cb.config(values=views)
+        if len(views) > 1:
+            self.view_box.pack(side="left")
+        else:
+            self.view_box.pack_forget()
         if select in views:
             self.view_var.set(select)
         elif self.view_var.get() not in views:
