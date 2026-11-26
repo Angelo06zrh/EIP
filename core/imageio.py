@@ -35,6 +35,21 @@ def _now() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def _human_time(iso: str | None, with_zone: bool = True) -> str:
+    """'2026-11-26T22:01:32+01:00' -> '26/11/2026 alle 22:01:32 (UTC+01:00)'."""
+    if not iso:
+        return "-"
+    try:
+        t = dt.datetime.fromisoformat(iso)
+    except ValueError:
+        return iso
+    out = t.strftime("%d/%m/%Y alle %H:%M:%S")
+    if with_zone and t.utcoffset() is not None:
+        off = t.strftime("%z")
+        out += f" (UTC{off[:3]}:{off[3:]})"
+    return out
+
+
 def is_same_file(a: str | Path, b: str | Path) -> bool:
     """True se i due percorsi indicano lo stesso file (anche con nomi/maiuscole/link diversi)."""
     try:
@@ -147,20 +162,20 @@ def build_report(info: dict, original: np.ndarray, result: np.ndarray,
     e = html.escape
     now = _now()
     ver = verification or verify_original(info)
+    when = e(_human_time(ver["checked_at"], with_zone=False))
     if ver["status"] == "ok":
-        ver_html = (f'<p class="ok">&#10004; <b>Integrità verificata</b> il {e(ver["checked_at"])}: lo SHA-256 '
-                    "ricalcolato al momento del report coincide con quello calcolato all'apertura.</p>")
+        ver_text = (f"Integrità verificata il {when}: il file non è cambiato dall'apertura "
+                    "(stesso SHA-256).")
     elif ver["status"] == "modified":
-        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: il file originale è cambiato dopo l&#39;apertura.</b> '
-                    f'SHA-256 attuale (verificato il {e(ver["checked_at"])}): <code>{ver["sha256_now"]}</code>. '
-                    "Il trattamento descritto si riferisce al contenuto letto all'apertura "
-                    "(SHA-256 riportato sopra).</p>")
+        ver_text = (f"<b>ATTENZIONE</b>: il file originale è cambiato dopo l'apertura (controllo del {when}). "
+                    f"SHA-256 attuale: <code>{ver['sha256_now']}</code>. Il trattamento descritto si "
+                    "riferisce al contenuto letto all'apertura.")
     elif ver["status"] == "missing":
-        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: il file originale non è più presente</b> nel percorso '
-                    f'indicato (controllo del {e(ver["checked_at"])}): impossibile verificarne l&#39;integrità.</p>')
+        ver_text = (f"<b>ATTENZIONE</b>: il file originale non è più presente nel percorso indicato "
+                    f"(controllo del {when}): impossibile verificarne l'integrità.")
     else:
-        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: impossibile rileggere il file originale</b> '
-                    f'per verificarne l&#39;integrità ({e(ver["error"] or "")}).</p>')
+        ver_text = (f"<b>ATTENZIONE</b>: impossibile rileggere il file originale per verificarne "
+                    f"l'integrità ({e(ver['error'] or '')}).")
     rows = []
     for i, step in enumerate(pipeline.steps, 1):
         f = registry.get(step.filter_id)
@@ -186,13 +201,11 @@ body{{font-family:Segoe UI,Arial,sans-serif;max-width:1000px;margin:24px auto;pa
 h1{{font-size:22px}} h2{{font-size:17px;border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:28px}}
 table{{border-collapse:collapse;width:100%;font-size:13px}} td,th{{border:1px solid #ccc;padding:6px;vertical-align:top;text-align:left}}
 th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
-.ok{{background:#e8f6ea;border-left:4px solid #2e7d32;padding:8px 10px}}
-.ko{{background:#fdecea;border-left:4px solid #c62828;padding:8px 10px}}
 .imgs{{display:flex;gap:16px;flex-wrap:wrap}} .imgs figure{{margin:0}} .imgs img{{max-width:460px;border:1px solid #999}}
 </style></head><body>
 <h1>Report di elaborazione immagine</h1>
 <table>
-<tr><th>Data/ora</th><td>{e(now)}</td></tr>
+<tr><th>Data/ora</th><td>{e(_human_time(now))}</td></tr>
 <tr><th>Software</th><td>{APP_NAME} ({APP_FULLNAME}) {APP_VERSION} - Python {platform.python_version()}, OpenCV {cv2.__version__}, NumPy {np.__version__}</td></tr>
 <tr><th>Operatore</th><td>{e(operator) or '-'}</td></tr>
 </table>
@@ -201,13 +214,13 @@ th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
 <table>
 <tr><th>File</th><td><code>{e(info['path'])}</code></td></tr>
 <tr><th>SHA-256 file</th><td><code>{info['sha256']}</code> (calcolato all'apertura)</td></tr>
-<tr><th>Aperto il</th><td>{e(info.get('opened_at', '-'))}</td></tr>
+<tr><th>Aperto il</th><td>{e(_human_time(info.get('opened_at')))}</td></tr>
+<tr><th>Verifica di integrità</th><td>{ver_text}</td></tr>
 <tr><th>Dimensione</th><td>{info['size_bytes']} byte</td></tr>
 <tr><th>Risoluzione</th><td>{info['width']} x {info['height']} px, {info['channels']} canali, {e(info['dtype'])}</td></tr>
 </table>
 <p>Il file originale è stato aperto in sola lettura: EIP lavora su una copia in memoria, non scrive
 mai sul file originale e ne impedisce la sovrascrittura in fase di salvataggio.</p>
-{ver_html}
 
 <h2>2. Catena di elaborazione</h2>
 <table><tr><th>#</th><th>Filtro</th><th>Parametri</th><th>Stato</th><th>Modulo</th></tr>
