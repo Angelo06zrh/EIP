@@ -29,6 +29,7 @@ except Exception:          # pacchetto assente o libreria tkdnd non caricabile
     DND_FILES, _BaseTk = None, tk.Tk
 
 DEBOUNCE_MS = 120
+SPACE_RELEASE_MS = 60  # attesa prima di considerare rilasciato Spazio (autorepeat X11)
 UNDO_LIMIT = 200          # passi di annullamento conservati
 UNDO_MERGE_S = 1.0       # modifiche allo stesso parametro più ravvicinate = un solo passo
 
@@ -52,6 +53,8 @@ class App(_BaseTk):
         self.project_path: Path | None = None
 
         self._job = None
+        self._space_held = False
+        self._space_job = None
         self._busy = False
         self._pending = False
         self._param_vars: dict = {}
@@ -248,8 +251,16 @@ class App(_BaseTk):
         self.bind("<BackSpace>", lambda e: self._key_backspace())
         self.bind("<F1>", lambda e: None if self._in_lab() else self.describe_selected_step())
         self.bind("<KeyPress-h>", lambda e: self._key_toggle_hist())
-        self.bind("<KeyPress-space>", lambda e: self._hold_original(True))
-        self.bind("<KeyRelease-space>", lambda e: self._hold_original(False))
+        self.bind("<KeyPress-space>", lambda e: self._space_press())
+        self.bind("<KeyRelease-space>", lambda e: self._space_release())
+        self.bind("<FocusOut>", self._space_focus_out)
+        # Spazio è riservato al confronto con l'originale: per default Tk lo usa
+        # anche per "premere" il pulsante, la casella o il nodo che ha il fuoco
+        # (es. un secondo "Aggiungi alla catena"). Nel laboratorio resta il comportamento standard.
+        for cls in ("TButton", "TCheckbutton", "TRadiobutton", "Treeview"):
+            default = self.bind_class(cls, "<Key-space>")
+            self.bind_class(cls, "<Key-space>",
+                            lambda e, script=default: self._space_on_widget(e, script))
 
     # ========================================================== libreria
     def _fill_library(self):
@@ -590,9 +601,42 @@ class App(_BaseTk):
         self.show_hist.set(not self.show_hist.get())
         self._toggle_hist()
 
-    def _hold_original(self, on):
-        if self._typing():
+    def _space_on_widget(self, event, default_script):
+        """Spazio su pulsanti/caselle/alberi: azione standard solo nel laboratorio."""
+        if self._in_lab() and default_script:
+            self.tk.eval(default_script.replace("%W", str(event.widget)))
+        # Altrimenti niente: l'evento prosegue fino al binding della finestra (_space_press).
+
+    def _space_press(self):
+        # Su X11 (Linux) l'autorepeat genera coppie rilascio+pressione mentre il tasto
+        # è tenuto giù: annullando il rilascio in sospeso la vista non sfarfalla.
+        if self._space_job is not None:
+            self.after_cancel(self._space_job)
+            self._space_job = None
+        if self._space_held or self._typing():
             return
+        self._space_held = True
+        self._hold_original(True)
+
+    def _space_release(self):
+        if not self._space_held:
+            return
+        if self._space_job is not None:
+            self.after_cancel(self._space_job)
+        self._space_job = self.after(SPACE_RELEASE_MS, self._space_really_released)
+
+    def _space_really_released(self):
+        self._space_job = None
+        self._space_held = False
+        self._hold_original(False)
+
+    def _space_focus_out(self, event):
+        # Se la finestra perde il fuoco con Spazio premuto il rilascio non arriva:
+        # si torna comunque all'immagine elaborata.
+        if event.widget is self and self._space_held:
+            self._space_release()
+
+    def _hold_original(self, on):
         if self.show_orig.get() != on:
             self.show_orig.set(on)
             self._refresh_view()
