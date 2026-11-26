@@ -632,8 +632,14 @@ class App(_BaseTk):
 
     def _space_focus_out(self, event):
         # Se la finestra perde il fuoco con Spazio premuto il rilascio non arriva:
-        # si torna comunque all'immagine elaborata.
-        if event.widget is self and self._space_held:
+        # si torna comunque all'immagine elaborata. L'evento arriva dal widget che aveva
+        # il fuoco (non dalla finestra), quindi si controlla poco dopo se il programma
+        # ha ancora il fuoco: se è solo passato a un altro widget, Spazio resta premuto.
+        if self._space_held:
+            self.after(SPACE_RELEASE_MS, self._space_check_focus)
+
+    def _space_check_focus(self):
+        if self._space_held and self.focus_get() is None:
             self._space_release()
 
     def _hold_original(self, on):
