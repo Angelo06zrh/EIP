@@ -37,6 +37,7 @@ class StegoLab(ttk.Frame):
         self.plane: np.ndarray | None = None
         self.file_payload: tuple[str, bytes] | None = None
         self.extracted: stego.Extracted | None = None
+        self.stego_saved = True                  # l'immagine stego corrente è stata salvata?
         self._build()
 
     # ================================================================ UI
@@ -249,6 +250,19 @@ class StegoLab(ttk.Frame):
         if path:
             self.load(path)
 
+    def confirm_discard(self, action: str) -> bool:
+        """Se c'è un'immagine stego non salvata chiede cosa fare. True = si può procedere."""
+        if self.stego_img is None or self.stego_saved:
+            return True
+        ans = messagebox.askyesnocancel(
+            "Laboratorio",
+            f"L'immagine con il messaggio nascosto non è stata salvata.\n\nSalvarla prima di {action}?\n\n"
+            "Sì = salva    No = scarta    Annulla = torna indietro",
+            icon="warning", default="cancel")
+        if ans is None:
+            return False
+        return self.save_stego(reopen=False) if ans else True
+
     def use_main_image(self):
         info = self.app.info
         if not info:
@@ -256,7 +270,9 @@ class StegoLab(ttk.Frame):
             return
         self.load(info["path"])
 
-    def load(self, path):
+    def load(self, path, ask=True):
+        if ask and not self.confirm_discard("aprire un'altra immagine"):
+            return
         try:
             img, warnings = stego.load_uint8(path)
         except Exception as exc:
@@ -264,6 +280,7 @@ class StegoLab(ttk.Frame):
             return
         self.img, self.path = img, str(path)
         self.stego_img = self.change_map = self.plane = None
+        self.stego_saved = True
         self.extracted = None
         self.save_btn.config(state="disabled")
         self.save_extracted_btn.config(state="disabled")
@@ -332,6 +349,7 @@ class StegoLab(ttk.Frame):
         finally:
             self.config(cursor="")
         self.stego_img = out
+        self.stego_saved = False
         self.change_map = stego.lsb_change_map(self.img, out)
         self.save_btn.config(state="normal")
         psnr = "∞" if rep.psnr == float("inf") else f"{rep.psnr:.2f} dB"
@@ -344,24 +362,28 @@ class StegoLab(ttk.Frame):
             "Nota: in media cambia solo metà dei bit scritti."))
         self._set_views("Mappa delle modifiche (bianco = cambiato)")
 
-    def save_stego(self):
+    def save_stego(self, reopen=True) -> bool:
         if self.stego_img is None:
-            return
+            return False
         stem = Path(self.path).stem if self.path else "immagine"
         path = filedialog.asksaveasfilename(
             title="Salva immagine stego", defaultextension=".png", initialfile=f"{stem}_stego.png",
             filetypes=[("PNG (senza perdita)", "*.png"), ("BMP", "*.bmp"), ("TIFF", "*.tif")])
         if not path:
-            return
+            return False
         try:
             stego.save_uint8(self.stego_img, path, protect=self.app.protected_paths())
         except (stego.StegoError, OverwriteOriginalError) as exc:
             messagebox.showerror("Laboratorio", str(exc))
-            return
+            return False
+        self.stego_saved = True
+        if not reopen:
+            return True
         if messagebox.askyesno("Laboratorio", f"Salvata:\n{path}\n\nSHA-256 {_sha256(path)}\n\n"
                                               "Aprirla ora nel laboratorio per analizzarla?"):
-            self.load(path)
+            self.load(path, ask=False)
             self.tabs.select(1)
+        return True
 
     # ========================================================== steganalisi
     def show_plane(self):

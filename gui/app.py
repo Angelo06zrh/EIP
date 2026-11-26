@@ -18,7 +18,7 @@ from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, Overwri
 
 from .histogram import HistogramPanel
 from .stegolab import StegoLab
-from .sistema import MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, open_path, wheel_step
+from .sistema import CONTEXT_EVENTS, MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, open_path, wheel_step
 from .viewer import ImageViewer
 
 # Drag & drop dei file: richiede il pacchetto opzionale tkinterdnd2.
@@ -67,6 +67,7 @@ class App(_BaseTk):
         self._undo: list[str] = []
         self._redo: list[str] = []
         self._chain_now = self._chain_state()
+        self._saved_chain = self._chain_now      # stato della catena all'ultimo salvataggio/apertura
         self._undo_key = None
         self._undo_t = 0.0
 
@@ -74,6 +75,7 @@ class App(_BaseTk):
         self._build_layout()
         self._fill_library()
         self._bind_keys()
+        self.protocol("WM_DELETE_WINDOW", self.quit_app)    # X della finestra
         self._enable_drop()
         if self.registry.errors:
             self.after(300, self.show_plugin_errors)
@@ -103,7 +105,7 @@ class App(_BaseTk):
         f.add_command(label="Esporta immagine elaborata…", accelerator=MOD_LABEL + "E", command=self.export_image)
         f.add_command(label="Esporta report HTML…", accelerator=MOD_LABEL + "R", command=self.export_report)
         f.add_separator()
-        f.add_command(label="Esci", command=self.destroy)
+        f.add_command(label="Esci", command=self.quit_app)
         m.add_cascade(label="File", menu=f)
 
         e = tk.Menu(m, tearoff=False)
@@ -140,11 +142,12 @@ class App(_BaseTk):
         self.lib.pack(fill="both", expand=True)
         self.lib.bind("<Double-1>", lambda e: self.add_selected_filter())
         self.lib.bind("<<TreeviewSelect>>", lambda e: self._show_lib_description())
+        for ev in CONTEXT_EVENTS:
+            self.lib.bind(ev, self._lib_menu)
         self.lib_desc = ttk.Label(left, wraplength=230, justify="left", foreground="#555")
         self.lib_desc.pack(fill="x", pady=4)
         ttk.Button(left, text="Aggiungi alla catena  →", command=self.add_selected_filter).pack(fill="x")
-        ttk.Button(left, text="ℹ  Descrizione",
-                   command=lambda: self.describe_filter(self._selected_lib_filter())).pack(fill="x", pady=(2, 0))
+        ttk.Label(left, text="Tasto destro su un filtro: descrizione", foreground="#888").pack(anchor="w")
         paned.add(left, weight=0)
 
         # --- centro: visualizzatore
@@ -176,14 +179,16 @@ class App(_BaseTk):
         self.chain.column("#0", width=200)
         self.chain.column("on", width=50, anchor="center")
         self.chain.pack(fill="x")
-        self.chain.bind("<<TreeviewSelect>>", lambda e: self._build_params())
+        self.chain.bind("<<TreeviewSelect>>", lambda e: (self._set_desc_source("chain"), self._build_params()))
+        for ev in CONTEXT_EVENTS:
+            self.chain.bind(ev, self._chain_menu)
         self.chain.bind("<Delete>", lambda e: self.remove_step())
         btns = ttk.Frame(right)
         btns.pack(fill="x", pady=2)
         for txt, cmd in (("▲", lambda: self.move_step(-1)), ("▼", lambda: self.move_step(1)),
                          ("On/Off", self.toggle_step), ("Rimuovi", self.remove_step)):
             ttk.Button(btns, text=txt, command=cmd, width=8).pack(side="left", padx=1)
-        ttk.Button(right, text="ℹ  Descrizione del filtro selezionato",
+        ttk.Button(right, text="ℹ  Descrizione (F1)",
                    command=self.describe_selected_step).pack(fill="x", pady=(2, 0))
 
         area = ttk.LabelFrame(right, text="Area di applicazione del passo", padding=4)
@@ -281,6 +286,44 @@ class App(_BaseTk):
     def _show_lib_description(self):
         f = self._selected_lib_filter()
         self.lib_desc.config(text=f.description if f else "")
+        if f is not None:
+            self._set_desc_source("lib")
+
+    def _set_desc_source(self, which):
+        """Ricorda l'ultima lista cliccata: il pulsante Descrizione (e F1) descrive quella."""
+        self._desc_source = which
+
+    def _popup(self, event, items):
+        menu = tk.Menu(self, tearoff=False)
+        for label, cmd in items:
+            if label is None:
+                menu.add_separator()
+            else:
+                menu.add_command(label=label, command=cmd)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _lib_menu(self, event):
+        row = self.lib.identify_row(event.y)
+        if not row.startswith("f:"):
+            return
+        self.lib.selection_set(row)
+        self.lib.focus(row)
+        f = self.registry.get(row[2:])
+        self._popup(event, [("ℹ  Descrizione", lambda: self.describe_filter(f)),
+                            ("Aggiungi alla catena", self.add_selected_filter)])
+
+    def _chain_menu(self, event):
+        row = self.chain.identify_row(event.y)
+        if not row:
+            return
+        self.chain.selection_set(row)
+        self.chain.focus(row)
+        self.update_idletasks()
+        self._popup(event, [("ℹ  Descrizione", self.describe_selected_step), (None, None),
+                            ("Attiva / disattiva", self.toggle_step), ("Rimuovi", self.remove_step)])
 
     def add_selected_filter(self):
         f = self._selected_lib_filter()
@@ -838,6 +881,8 @@ class App(_BaseTk):
     # ======================================================== descrizioni
     def describe_selected_step(self):
         i = self._selected_index()
+        if getattr(self, "_desc_source", "chain") == "lib" and self._selected_lib_filter() is not None:
+            return self.describe_filter(self._selected_lib_filter())
         if i is None:
             f = self._selected_lib_filter()
             if f is None:
@@ -900,7 +945,39 @@ class App(_BaseTk):
         txt.config(state="disabled")
 
     # ================================================================ file
-    def open_image(self, path=None):
+    # ================================================== lavoro non salvato
+    def has_unsaved_work(self) -> bool:
+        """C'è un'immagine con una catena di filtri modificata dopo l'ultimo salvataggio."""
+        return (self.original is not None and bool(self.pipeline.steps)
+                and self._chain_state() != self._saved_chain)
+
+    def confirm_discard(self, action: str) -> bool:
+        """Chiede se salvare prima di `action`. True = si può procedere."""
+        if not self.has_unsaved_work():
+            return True
+        name = Path(self.info["path"]).name if self.info else "immagine"
+        n = len(self.pipeline.steps)
+        ans = messagebox.askyesnocancel(
+            APP_NAME,
+            f"Il lavoro su «{name}» ({n} {'filtro' if n == 1 else 'filtri'} nella catena) non è stato "
+            f"salvato.\n\nSalvare il progetto prima di {action}?\n\n"
+            "Sì = salva il progetto    No = scarta le modifiche    Annulla = torna indietro",
+            icon="warning", default="cancel")
+        if ans is None:
+            return False
+        if ans:
+            return self.save_project()
+        return True
+
+    def quit_app(self):
+        if self.confirm_discard("uscire") and self.lab.confirm_discard("uscire"):
+            self.destroy()
+
+    def open_image(self, path=None, keep_chain=False):
+        """Apre un'immagine. Una nuova immagine è un nuovo lavoro: la catena riparte vuota
+        (keep_chain=True solo quando l'immagine viene aperta da un progetto)."""
+        if not keep_chain and not self.confirm_discard("aprire un'altra immagine"):
+            return False
         path = path or filedialog.askopenfilename(
             title="Apri immagine",
             filetypes=[("Immagini", " ".join("*" + e for e in READ_EXT)), ("Tutti i file", "*.*")])
@@ -914,6 +991,11 @@ class App(_BaseTk):
         self.result = None
         self._orig8 = to_uint8(self.original)
         self._end_edit()
+        if not keep_chain and self.pipeline.steps:
+            self._record_undo()
+            self.pipeline.steps = []           # Ctrl+Z la riporta, se serve
+            self._fill_chain()
+            self._saved_chain = self._chain_state()
         self.pipeline.invalidate()
         self.title(f"{APP_NAME} – {Path(path).name}")
         self.viewer.set_image(self.original, keep_view=False)
@@ -925,33 +1007,38 @@ class App(_BaseTk):
         path = filedialog.asksaveasfilename(title="Salva progetto", defaultextension=".eip.json",
                                             filetypes=[("Progetto EIP", "*.json")])
         if not path:
-            return
+            return False
         try:
             check_not_original(path, *self.protected_paths())
         except OverwriteOriginalError as exc:
             messagebox.showerror(APP_NAME, str(exc))
-            return
+            return False
         data = self.pipeline.to_dict()
         data["app"] = f"{APP_NAME} {APP_VERSION}"
         if self.info:
             data["source"] = {"path": self.info["path"], "sha256": self.info["sha256"]}
         Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        self._saved_chain = self._chain_state()
         self.status.set(f"Progetto salvato: {path}")
+        return True
 
     def protected_paths(self) -> tuple:
         """File originali aperti (sezione principale e laboratorio): mai sovrascrivibili."""
         return tuple(p for p in ((self.info or {}).get("path"), self.lab.path) if p)
 
     def open_project(self, path=None):
+        if not self.confirm_discard("aprire un altro progetto"):
+            return
         path = path or filedialog.askopenfilename(title="Apri progetto",
                                           filetypes=[("Progetto EIP", "*.json")])
         if not path:
             return
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         warnings = self.pipeline.load_dict(data)
+        self._saved_chain = self._chain_state()
         src = data.get("source")
         if src and self.original is None and Path(src["path"]).exists():
-            self.open_image(src["path"])
+            self.open_image(src["path"], keep_chain=True)
         if src and self.info and self.info["sha256"] != src["sha256"]:
             warnings.append("L'immagine aperta NON corrisponde (SHA-256 diverso) a quella "
                             "con cui il progetto è stato creato.")

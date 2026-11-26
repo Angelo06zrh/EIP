@@ -34,6 +34,10 @@ MOD_LABEL = "Cmd+" if IS_MAC else "Ctrl+"
 # (rotella premuta) sposta la vista anche sugli altri sistemi
 PAN_BUTTONS = (2, 3)
 
+# eventi che aprono il menu contestuale: clic destro (su macOS è il pulsante 2,
+# oppure Ctrl+clic come da convenzione Apple)
+CONTEXT_EVENTS = ("<Button-2>", "<Control-Button-1>") if IS_MAC else ("<Button-3>",)
+
 
 def shortcut(key: str) -> str:
     """Sequenza Tk per Ctrl/⌘ + tasto, es. shortcut("z") -> "<Control-z>" o "<Command-z>"."""
