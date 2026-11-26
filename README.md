@@ -32,9 +32,9 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 | Funzione | Cosa fa |
 |---|---|
 | **Elaborazione non distruttiva** | L'originale non viene mai modificato: i filtri formano una *catena* ricalcolata ogni volta. Si possono riordinare, disattivare, rimuovere passi. Cache dei risultati intermedi. |
-| **Integrità** | SHA-256 del file originale al caricamento, dell'immagine esportata e del codice dei filtri usati. File aperti in sola lettura; orientamento EXIF ignorato (si vedono i pixel come sono memorizzati). |
+| **Integrità** | SHA-256 del file originale al caricamento, dell'immagine esportata e del codice dei filtri usati. File aperti in sola lettura; orientamento EXIF ignorato (si vedono i pixel come sono memorizzati). **Nessun salvataggio può sovrascrivere il file originale** (esportazione, report, progetto, laboratorio, riga di comando). |
 | **Ripetibilità** | La catena si salva in un progetto JSON (con hash dell'originale) e si può riapplicare anche da riga di comando. |
-| **Report** | Report HTML autonomo: reperto, hash, ogni passo con i suoi parametri e versione, software usato, anteprime prima/dopo. |
+| **Report** | Report HTML autonomo: reperto, hash, **verifica di integrità** (lo SHA-256 dell'originale viene ricalcolato al momento del report e confrontato con quello dell'apertura; se il file è cambiato o non c'è più compare un avviso in rosso), ogni passo con i suoi parametri e versione, software usato, anteprime prima/dopo. |
 | **Apertura** | Da menu (Ctrl+O) o **trascinando** un'immagine (o un progetto `.json`) sulla finestra. |
 | **Descrizioni** | Pulsante **ℹ Descrizione** (o F1): spiega come funziona il filtro selezionato, quando usarlo, a cosa fare attenzione e quali parametri sono applicati all'immagine. |
 | **Filtri su un'area** | Ogni passo può essere limitato a un **rettangolo, un'ellisse o un poligono** disegnati sull'immagine, con bordo sfumato e opzione *inverti* (applica fuori dall'area). I filtri statistici (stretching, CLAHE…) calcolano le statistiche sull'area scelta. L'area è salvata nel progetto e descritta nel report. |

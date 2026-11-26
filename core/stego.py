@@ -36,6 +36,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .imageio import check_not_original
+
 MAGIC = b"OEST"
 VERSION = 1
 FLAG_ENCRYPTED = 1
@@ -71,7 +73,8 @@ def load_uint8(path) -> tuple[np.ndarray, list[str]]:
     return img, warnings
 
 
-def save_uint8(img: np.ndarray, path) -> None:
+def save_uint8(img: np.ndarray, path, protect: tuple = ()) -> None:
+    check_not_original(path, *protect)          # mai sopra l'immagine originale
     path = str(path)
     ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
     if ext not in LOSSLESS_EXT:

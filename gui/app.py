@@ -12,8 +12,9 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from core import Pipeline, Registry, Step, to_uint8
 from core.region import describe_region, normalize_region
-from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, build_report, load_image,
-                          save_image, sha256_file)
+from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, OverwriteOriginalError,
+                          build_report, check_not_original, load_image, save_image, sha256_file,
+                          verify_original)
 
 from .histogram import HistogramPanel
 from .stegolab import StegoLab
@@ -925,12 +926,21 @@ class App(_BaseTk):
                                             filetypes=[("Progetto EIP", "*.json")])
         if not path:
             return
+        try:
+            check_not_original(path, *self.protected_paths())
+        except OverwriteOriginalError as exc:
+            messagebox.showerror(APP_NAME, str(exc))
+            return
         data = self.pipeline.to_dict()
         data["app"] = f"{APP_NAME} {APP_VERSION}"
         if self.info:
             data["source"] = {"path": self.info["path"], "sha256": self.info["sha256"]}
         Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         self.status.set(f"Progetto salvato: {path}")
+
+    def protected_paths(self) -> tuple:
+        """File originali aperti (sezione principale e laboratorio): mai sovrascrivibili."""
+        return tuple(p for p in ((self.info or {}).get("path"), self.lab.path) if p)
 
     def open_project(self, path=None):
         path = path or filedialog.askopenfilename(title="Apri progetto",
@@ -966,7 +976,12 @@ class App(_BaseTk):
                        ("JPEG (con perdita!)", "*.jpg"), ("BMP", "*.bmp")])
         if not path:
             return
-        save_image(out, path, bits16=path.lower().endswith((".tif", ".tiff")))
+        try:
+            save_image(out, path, bits16=path.lower().endswith((".tif", ".tiff")),
+                       protect=self.protected_paths())
+        except OverwriteOriginalError as exc:
+            messagebox.showerror(APP_NAME, str(exc))
+            return
         self.status.set(f"Esportata {path}  –  SHA-256 {sha256_file(path)[:16]}…")
 
     def export_report(self):
@@ -979,9 +994,22 @@ class App(_BaseTk):
                                             filetypes=[("Report HTML", "*.html")])
         if not path:
             return
-        html = build_report(self.info, self.original, out, self.pipeline, self.registry, operator, notes)
+        try:
+            check_not_original(path, *self.protected_paths())
+        except OverwriteOriginalError as exc:
+            messagebox.showerror(APP_NAME, str(exc))
+            return
+        ver = verify_original(self.info)
+        html = build_report(self.info, self.original, out, self.pipeline, self.registry, operator, notes,
+                            verification=ver)
         Path(path).write_text(html, encoding="utf-8")
-        if messagebox.askyesno(APP_NAME, "Report salvato. Aprirlo ora?"):
+        if ver["status"] != "ok":
+            messagebox.showwarning(APP_NAME, "Report salvato, ma la verifica di integrità dell'originale "
+                                   "NON è riuscita (file cambiato o non trovato dopo l'apertura): "
+                                   "l'avviso è riportato nel report.")
+        question = ("Report salvato. Integrità dell'originale verificata (SHA-256 invariato).\n\n"
+                    "Aprirlo ora?" if ver["status"] == "ok" else "Aprire il report ora?")
+        if messagebox.askyesno(APP_NAME, question):
             open_path(path)
 
     # ============================================================ plug-in

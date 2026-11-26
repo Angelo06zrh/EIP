@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 import numpy as np
 
 from core import stego
-from core.imageio import READ_EXT
+from core.imageio import READ_EXT, OverwriteOriginalError, check_not_original
 
 from .viewer import ImageViewer
 from .sistema import MONO, SANS
@@ -354,8 +354,8 @@ class StegoLab(ttk.Frame):
         if not path:
             return
         try:
-            stego.save_uint8(self.stego_img, path)
-        except stego.StegoError as exc:
+            stego.save_uint8(self.stego_img, path, protect=self.app.protected_paths())
+        except (stego.StegoError, OverwriteOriginalError) as exc:
             messagebox.showerror("Laboratorio", str(exc))
             return
         if messagebox.askyesno("Laboratorio", f"Salvata:\n{path}\n\nSHA-256 {_sha256(path)}\n\n"
@@ -476,5 +476,10 @@ class StegoLab(ttk.Frame):
         default = res.name or ("messaggio.txt" if not res.is_file else "estratto.bin")
         path = filedialog.asksaveasfilename(title="Salva contenuto estratto", initialfile=default)
         if path:
+            try:
+                check_not_original(path, *self.app.protected_paths())
+            except OverwriteOriginalError as exc:
+                messagebox.showerror("Laboratorio", str(exc))
+                return
             Path(path).write_bytes(res.payload)
             self._log(f"Salvato: {path}\nSHA-256 {hashlib.sha256(res.payload).hexdigest()}", clear=False)

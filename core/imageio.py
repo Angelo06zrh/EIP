@@ -10,6 +10,7 @@ import base64
 import datetime as dt
 import hashlib
 import html
+import os
 import platform
 from pathlib import Path
 
@@ -24,6 +25,50 @@ APP_FULLNAME = "Enjoying Image Processing"
 APP_VERSION = "0.1.0"
 
 READ_EXT = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
+
+
+class OverwriteOriginalError(ValueError):
+    """Tentativo di scrivere sopra un file originale (reperto)."""
+
+
+def _now() -> str:
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def is_same_file(a: str | Path, b: str | Path) -> bool:
+    """True se i due percorsi indicano lo stesso file (anche con nomi/maiuscole/link diversi)."""
+    try:
+        pa, pb = Path(a), Path(b)
+        if pa.exists() and pb.exists():
+            return os.path.samefile(pa, pb)
+        return os.path.normcase(str(pa.resolve())) == os.path.normcase(str(pb.resolve()))
+    except OSError:
+        return False
+
+
+def check_not_original(path: str | Path, *protected: str | Path | None) -> None:
+    """Solleva OverwriteOriginalError se `path` coincide con uno dei file protetti."""
+    for p in protected:
+        if p and is_same_file(path, p):
+            raise OverwriteOriginalError(
+                f"«{Path(path).name}» è il file originale aperto in EIP: non può essere "
+                "sovrascritto. Scegli un altro nome o un'altra cartella.")
+
+
+def verify_original(info: dict) -> dict:
+    """Ricalcola lo SHA-256 del file originale e lo confronta con quello dell'apertura.
+
+    status: "ok" (identico), "modified" (contenuto cambiato), "missing" (file non
+    trovato), "error" (file non leggibile)."""
+    res = {"checked_at": _now(), "sha256_now": None, "error": None}
+    path = Path(info["path"])
+    if not path.is_file():
+        return {**res, "status": "missing"}
+    try:
+        now = sha256_file(path)
+    except OSError as exc:
+        return {**res, "status": "error", "error": str(exc)}
+    return {**res, "sha256_now": now, "status": "ok" if now == info["sha256"] else "modified"}
 
 
 def sha256_file(path: str | Path) -> str:
@@ -47,6 +92,7 @@ def load_image(path: str | Path) -> tuple[np.ndarray, dict]:
     info = {
         "path": str(Path(path).resolve()),
         "sha256": hashlib.sha256(data.tobytes()).hexdigest(),
+        "opened_at": _now(),
         "size_bytes": int(data.size),
         "width": int(raw.shape[1]),
         "height": int(raw.shape[0]),
@@ -65,7 +111,10 @@ def load_image(path: str | Path) -> tuple[np.ndarray, dict]:
     return ensure_rgb_float(raw), info
 
 
-def save_image(img: np.ndarray, path: str | Path, bits16: bool = False) -> None:
+def save_image(img: np.ndarray, path: str | Path, bits16: bool = False,
+               protect: tuple = ()) -> None:
+    """Salva l'immagine; rifiuta di scrivere sopra i file in `protect` (gli originali)."""
+    check_not_original(path, *protect)
     path = Path(path)
     ext = path.suffix.lower() or ".png"
     if bits16 and ext in (".png", ".tif", ".tiff"):
@@ -89,10 +138,29 @@ def _thumb_b64(img: np.ndarray, max_side: int = 480) -> str:
 
 
 def build_report(info: dict, original: np.ndarray, result: np.ndarray,
-                 pipeline, registry, operator: str = "", notes: str = "") -> str:
-    """Report HTML autonomo (immagini incorporate) del trattamento eseguito."""
+                 pipeline, registry, operator: str = "", notes: str = "",
+                 verification: dict | None = None) -> str:
+    """Report HTML autonomo (immagini incorporate) del trattamento eseguito.
+
+    L'integrità dell'originale viene verificata ricalcolandone lo SHA-256 al momento
+    del report (se non viene passata una verifica già fatta)."""
     e = html.escape
-    now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    now = _now()
+    ver = verification or verify_original(info)
+    if ver["status"] == "ok":
+        ver_html = (f'<p class="ok">&#10004; <b>Integrità verificata</b> il {e(ver["checked_at"])}: lo SHA-256 '
+                    "ricalcolato al momento del report coincide con quello calcolato all'apertura.</p>")
+    elif ver["status"] == "modified":
+        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: il file originale è cambiato dopo l&#39;apertura.</b> '
+                    f'SHA-256 attuale (verificato il {e(ver["checked_at"])}): <code>{ver["sha256_now"]}</code>. '
+                    "Il trattamento descritto si riferisce al contenuto letto all'apertura "
+                    "(SHA-256 riportato sopra).</p>")
+    elif ver["status"] == "missing":
+        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: il file originale non è più presente</b> nel percorso '
+                    f'indicato (controllo del {e(ver["checked_at"])}): impossibile verificarne l&#39;integrità.</p>')
+    else:
+        ver_html = ('<p class="ko">&#9888; <b>ATTENZIONE: impossibile rileggere il file originale</b> '
+                    f'per verificarne l&#39;integrità ({e(ver["error"] or "")}).</p>')
     rows = []
     for i, step in enumerate(pipeline.steps, 1):
         f = registry.get(step.filter_id)
@@ -118,6 +186,8 @@ body{{font-family:Segoe UI,Arial,sans-serif;max-width:1000px;margin:24px auto;pa
 h1{{font-size:22px}} h2{{font-size:17px;border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:28px}}
 table{{border-collapse:collapse;width:100%;font-size:13px}} td,th{{border:1px solid #ccc;padding:6px;vertical-align:top;text-align:left}}
 th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
+.ok{{background:#e8f6ea;border-left:4px solid #2e7d32;padding:8px 10px}}
+.ko{{background:#fdecea;border-left:4px solid #c62828;padding:8px 10px}}
 .imgs{{display:flex;gap:16px;flex-wrap:wrap}} .imgs figure{{margin:0}} .imgs img{{max-width:460px;border:1px solid #999}}
 </style></head><body>
 <h1>Report di elaborazione immagine</h1>
@@ -130,11 +200,14 @@ th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
 <h2>1. Reperto (immagine originale)</h2>
 <table>
 <tr><th>File</th><td><code>{e(info['path'])}</code></td></tr>
-<tr><th>SHA-256 file</th><td><code>{info['sha256']}</code></td></tr>
+<tr><th>SHA-256 file</th><td><code>{info['sha256']}</code> (calcolato all'apertura)</td></tr>
+<tr><th>Aperto il</th><td>{e(info.get('opened_at', '-'))}</td></tr>
 <tr><th>Dimensione</th><td>{info['size_bytes']} byte</td></tr>
 <tr><th>Risoluzione</th><td>{info['width']} x {info['height']} px, {info['channels']} canali, {e(info['dtype'])}</td></tr>
 </table>
-<p>Il file originale è stato aperto in sola lettura e non è stato modificato.</p>
+<p>Il file originale è stato aperto in sola lettura: EIP lavora su una copia in memoria, non scrive
+mai sul file originale e ne impedisce la sovrascrittura in fase di salvataggio.</p>
+{ver_html}
 
 <h2>2. Catena di elaborazione</h2>
 <table><tr><th>#</th><th>Filtro</th><th>Parametri</th><th>Stato</th><th>Modulo</th></tr>

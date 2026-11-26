@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from core import Pipeline, Registry  # noqa: E402
-from core.imageio import build_report, load_image, save_image, sha256_file  # noqa: E402
+from core.imageio import (OverwriteOriginalError, build_report, check_not_original,  # noqa: E402
+                          load_image, save_image, sha256_file, verify_original)
 
 
 def make_registry() -> Registry:
@@ -43,6 +44,13 @@ def cli_apply(project, inp, out, report):
     for w in pipe.load_dict(data):
         print("ATTENZIONE:", w, file=sys.stderr)
     img, info = load_image(inp)
+    try:                                   # niente scritture sopra il reperto
+        check_not_original(out, inp)
+        if report:
+            check_not_original(report, inp)
+    except OverwriteOriginalError as exc:
+        print("ERRORE:", exc, file=sys.stderr)
+        return 2
     src = data.get("source")
     if src and src.get("sha256") != info["sha256"]:
         print("ATTENZIONE: l'immagine non corrisponde a quella del progetto (SHA-256 diverso)",
@@ -54,8 +62,11 @@ def cli_apply(project, inp, out, report):
     save_image(res, out, bits16=out.lower().endswith((".tif", ".tiff")))
     print(f"Input  {inp}\n  sha256 {info['sha256']}\nOutput {out}\n  sha256 {sha256_file(out)}")
     if report:
-        Path(report).write_text(build_report(info, img, res, pipe, reg), encoding="utf-8")
+        ver = verify_original(info)
+        Path(report).write_text(build_report(info, img, res, pipe, reg, verification=ver), encoding="utf-8")
         print(f"Report {report}")
+        print("Integrità dell'originale: " + ("verificata (SHA-256 invariato)" if ver["status"] == "ok"
+                                              else f"NON verificata ({ver['status']})"))
 
 
 def main():
@@ -90,4 +101,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
