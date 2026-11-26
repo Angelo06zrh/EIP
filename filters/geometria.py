@@ -147,6 +147,9 @@ MAX_SIDE = 8000          # limite di sicurezza sulle dimensioni dell'uscita
 class Perspective(Filter):
     id = "perspective"
     whole_image = True        # agisce sempre sull'intera immagine
+    points_as_quad = True
+    point_hint = ("Clicca 4 punti sull'immagine (alto-sx, alto-dx, basso-dx, basso-sx: l'ordine "
+                  "viene comunque sistemato) oppure trascina quelli esistenti. Tasto destro = sposta la vista.")
     name = "Trasformazione proiettiva (prospettiva)"
     category = "7. Geometria"
     description = ("Raddrizza un quadrilatero visto in prospettiva (targa, documento, insegna, "

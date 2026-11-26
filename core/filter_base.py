@@ -101,6 +101,13 @@ class Filter:
     # la GUI mostra un pulsante per sceglierli cliccando sull'immagine.
     # Es.: point_params = [("x1", "y1"), ("x2", "y2")]
     point_params: Sequence[tuple[str, str]] = ()
+    # opzioni della scelta dei punti (tutte facoltative):
+    point_hint: str = ""                 # istruzioni mostrate mentre si cliccano i punti
+    points_as_quad: bool = False         # 4 punti riordinati come quadrilatero (prospettiva)
+    points_count_param: str = ""         # parametro che riceve il numero di punti cliccati
+    # parametri usati SOLO mentre si scelgono i punti; in quel momento la vista mostra
+    # l'USCITA del passo invece dell'ingresso (es. cliccare sullo spettro di Fourier)
+    points_preview: dict = {}
     # True per i filtri che agiscono sempre sull'intera immagine (es. geometrici:
     # ritaglio, ridimensiona, rotazione…): la GUI non permette di limitarli a un'area.
     whole_image: bool = False

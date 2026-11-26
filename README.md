@@ -48,12 +48,13 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 |---|---|
 | Regolazioni | Luminosità/Contrasto, Gamma, Livelli, Negativo, Estrai canale / Scala di grigi (R/G/B, H/S/V, L\*a\*b\*; da 2 a 256 livelli di grigio), Bilanciamento colore |
 | Istogramma | Stretching automatico, Equalizzazione, CLAHE |
-| Riduzione rumore | Gaussiana, Mediana, Bilaterale, Non-Local Means, Notch per rumore periodico *(plug-in)* |
+| Riduzione rumore | Gaussiana, Mediana, Bilaterale, Non-Local Means |
 | Nitidezza | Unsharp mask, Laplaciano |
 | Deblur | Deconvoluzione di Wiener per mosso (lunghezza + angolo) e per fuori fuoco (raggio) |
 | Bordi | Sobel, Canny |
 | Geometria | Traslazione (anche sub-pixel), Rotazione, Rifletti, Ridimensiona, Ritaglio, **Trasformazione proiettiva** (4 punti cliccati sull'immagine, proporzioni automatiche o da misure reali, uscita solo area o immagine intera) |
-| Analisi *(plug-in)* | Error Level Analysis, Spettro FFT |
+| Analisi *(plug-in)* | Error Level Analysis |
+| Frequenza (Fourier) *(plug-in)* | Spettro FFT (modulo log o fase, finestra di Hann), Filtro in frequenza (passa-basso / passa-alto / passa-banda / elimina-banda; profilo ideale, gaussiano o Butterworth; vista della funzione di trasferimento), Notch manuale (si cliccano i picchi sullo spettro), Notch automatico |
 
 ## Scrivere un plug-in
 

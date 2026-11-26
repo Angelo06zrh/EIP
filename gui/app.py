@@ -412,9 +412,9 @@ class App(_BaseTk):
                     side="left", fill="x", expand=True)
                 ttk.Button(box, text="Azzera", command=self.reset_points).pack(side="left", padx=2)
                 ttk.Label(self.param_frame, foreground="#a15c00", wraplength=280, justify="left",
-                          text=f"Clicca {len(f.point_params)} punti sull'immagine (alto-sx, alto-dx, "
-                               "basso-dx, basso-sx: l'ordine viene comunque sistemato) oppure "
-                               "trascina quelli esistenti. Tasto destro = sposta la vista.").pack(anchor="w")
+                          text=f.point_hint or
+                          f"Clicca fino a {len(f.point_params)} punti sull'immagine oppure trascina quelli "
+                          "esistenti. Tasto destro = sposta la vista.").pack(anchor="w")
             else:
                 ttk.Button(box, text="📐  Scegli i punti sull'immagine",
                            command=lambda: self.start_points(i)).pack(fill="x")
@@ -501,6 +501,8 @@ class App(_BaseTk):
 
     def _record_undo(self):
         """Confronta la catena con l'ultima istantanea e, se è cambiata, la memorizza."""
+        if getattr(self, "_suspend_undo", False):
+            return
         now = self._chain_state()
         if now == self._chain_now:
             return
@@ -753,6 +755,15 @@ class App(_BaseTk):
         self.edit_mode = None
         self.viewer.set_tool(None)
         self.viewer.points = []
+        restore = getattr(self, "_preview_restore", None)
+        if restore:                               # fine anteprima: parametri originali
+            self._preview_restore = None
+            uid, saved = restore
+            for s in self.pipeline.steps:
+                if s.uid == uid:
+                    s.params.update(saved)
+            self._suspend_undo = False
+            self.schedule_process()              # registra in Annulla solo il risultato finale
         if self.view_upto is not None:
             self.view_upto = None
             self.schedule_process()
@@ -819,7 +830,15 @@ class App(_BaseTk):
             messagebox.showinfo(APP_NAME, "Apri prima un'immagine.")
             return
         self._end_edit()
-        f = self.registry.get(self.pipeline.steps[i].filter_id)
+        step = self.pipeline.steps[i]
+        f = self.registry.get(step.filter_id)
+        if f.points_preview:
+            # es. notch: si clicca sullo spettro, cioè sull'USCITA del passo in modalità anteprima.
+            # Le modifiche temporanee non finiscono nella storia di Annulla.
+            self._record_undo()
+            self._suspend_undo = True
+            self._preview_restore = (step.uid, {k: step.params.get(k) for k in f.points_preview})
+            step.params.update(f.points_preview)
         self.edit_mode = ("points", i)
         self.viewer.max_points = len(f.point_params)
         self.viewer.point_labels = [f"P{k + 1}" for k in range(len(f.point_params))]
@@ -827,13 +846,14 @@ class App(_BaseTk):
         self._last_npts = len(self.viewer.points)
         self.viewer.on_points_changed = self._points_changed
         self.viewer.set_tool("points")
-        self._begin_view_of_step(i)
+        self._begin_view_of_step(i + 1 if f.points_preview else i)
         self._build_params()
 
     def reset_points(self):
         self._last_npts = 0
         self.viewer.points = []
         self.viewer.redraw()
+        self._points_changed([], final=False)     # es. notch: nessun punto = nessun notch attivo
 
     def stop_points(self):
         i = self.edit_mode[1] if self.edit_mode else None
@@ -852,12 +872,20 @@ class App(_BaseTk):
         return pts[start:] + pts[:start]
 
     def _points_changed(self, pts, final):
-        if not self.edit_mode or self.edit_mode[0] != "points" or not final:
+        if not self.edit_mode or self.edit_mode[0] != "points":
             return
         i = self.edit_mode[1]
         step = self.pipeline.steps[i]
         f = self.registry.get(step.filter_id)
-        if len(pts) == 4 and getattr(self, "_last_npts", 4) < 4:
+        if f.points_as_quad and not final:       # la prospettiva serve con tutti e 4 i punti
+            return
+        if f.points_count_param:
+            step.params[f.points_count_param] = len(pts)
+            if f.points_count_param in self._param_vars:
+                self._param_vars[f.points_count_param].set(len(pts))
+            if f.points_count_param in self._param_scales:
+                self._param_scales[f.points_count_param].set(len(pts))
+        if f.points_as_quad and len(pts) == 4 and getattr(self, "_last_npts", 4) < 4:
             pts = self._order_quad(pts)          # appena completati i 4 clic
             self.viewer.points = [list(p) for p in pts]
             self.viewer.redraw()
