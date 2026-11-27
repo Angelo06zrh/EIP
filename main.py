@@ -93,11 +93,40 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("EIP.EnjoyingImageProcessing")
         except Exception:
             pass
-    from gui.app import App
-    app = App(ROOT)
+    try:
+        from gui.app import App
+        app = App(ROOT)
+    except Exception:
+        _startup_error()
+        return 1
     if a.image:
         app.after(100, lambda: app.open_image(a.image))
     app.mainloop()
+
+
+def _startup_error():
+    """Errore all'avvio: con il collegamento sul desktop (pythonw) non c'è un terminale,
+    quindi l'errore va scritto in un file e mostrato in una finestra, non perso."""
+    import traceback
+    tb = traceback.format_exc()
+    log = ROOT / "eip_errore_avvio.log"
+    try:
+        log.write_text(tb, encoding="utf-8")
+    except OSError:
+        log = None
+    print(tb, file=sys.stderr)
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+        root = tk.Tk()
+        root.withdraw()
+        msg = "EIP non è riuscito ad avviarsi.\n\n" + tb.strip().splitlines()[-1]
+        if log:
+            msg += f"\n\nDettagli salvati in:\n{log}"
+        messagebox.showerror("EIP – errore all'avvio", msg)
+        root.destroy()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

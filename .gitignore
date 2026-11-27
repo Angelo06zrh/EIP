@@ -9,3 +9,4 @@ venv/
 *.oeproj.json
 *.eip.json
 /output/
+eip_errore_avvio.log
