@@ -56,6 +56,7 @@ class App(_BaseTk):
         self._job = None
         self._space_held = False
         self._space_job = None
+        self._menu = None          # menu contestuale aperto (tasto destro)
         self._busy = False
         self._pending = False
         self._param_vars: dict = {}
@@ -130,6 +131,7 @@ class App(_BaseTk):
         # due sezioni: enhancement e laboratorio di steganalisi/steganografia
         self.sections = ttk.Notebook(self)
         self.sections.pack(fill="both", expand=True)
+        self.sections.bind("<<NotebookTabChanged>>", lambda e: self._close_popup(), add="+")
         paned = ttk.PanedWindow(self.sections, orient="horizontal")
         self.sections.add(paned, text="  Image enhancement  ")
         self.lab = StegoLab(self.sections, self)
@@ -301,16 +303,24 @@ class App(_BaseTk):
         self._desc_source = which
 
     def _popup(self, event, items):
+        self._close_popup()
         menu = tk.Menu(self, tearoff=False)
         for label, cmd in items:
             if label is None:
                 menu.add_separator()
             else:
                 menu.add_command(label=label, command=cmd)
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
+        self._menu = menu
+        # Niente grab_release() dopo tk_popup: su Linux tk_popup ritorna subito e,
+        # togliendo il grab, il menu non si chiude più cliccando altrove.
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def _close_popup(self):
+        """Chiude e distrugge il menu contestuale, se ce n'è uno aperto."""
+        menu, self._menu = self._menu, None
+        if menu is not None and menu.winfo_exists():
+            menu.unpost()
+            menu.destroy()
 
     def _lib_menu(self, event):
         row = self.lib.identify_row(event.y)
