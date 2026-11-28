@@ -104,10 +104,19 @@ def main():
     app.mainloop()
 
 
+def _is_admin():
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return "?"
+
+
 def _startup_error():
     """Errore all'avvio: con il collegamento sul desktop (pythonw) non c'è un terminale,
     quindi l'errore va scritto in un file e mostrato in una finestra, non perso."""
     import datetime
+    import os
     import site
     import traceback
     exc = sys.exc_info()[1]
@@ -117,7 +126,9 @@ def _startup_error():
     env = (f"Data: {datetime.datetime.now().isoformat(timespec='seconds')}\n"
            f"Python: {sys.executable} ({sys.version.split()[0]})\n"
            f"Ambiente virtuale: {'sì, ' + sys.prefix if sys.prefix != sys.base_prefix else 'no'}\n"
-           f"Pacchetti utente abilitati: {site.ENABLE_USER_SITE}\n\n")
+           f"Pacchetti utente abilitati: {site.ENABLE_USER_SITE} ({site.getusersitepackages()})\n"
+           f"Utente Windows: {os.environ.get('USERNAME', '?')}  APPDATA: {os.environ.get('APPDATA', '?')}\n"
+           f"Amministratore: {_is_admin()}\n\n")
     log = ROOT / "eip_errore_avvio.log"
     try:
         log.write_text(env + tb, encoding="utf-8")
