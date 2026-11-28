@@ -107,20 +107,33 @@ def main():
 def _startup_error():
     """Errore all'avvio: con il collegamento sul desktop (pythonw) non c'è un terminale,
     quindi l'errore va scritto in un file e mostrato in una finestra, non perso."""
+    import datetime
+    import site
     import traceback
+    exc = sys.exc_info()[1]
     tb = traceback.format_exc()
+    # quale Python è stato usato: un ambiente virtuale attivo o un'altra installazione
+    # spesso non ha le librerie del progetto
+    env = (f"Data: {datetime.datetime.now().isoformat(timespec='seconds')}\n"
+           f"Python: {sys.executable} ({sys.version.split()[0]})\n"
+           f"Ambiente virtuale: {'sì, ' + sys.prefix if sys.prefix != sys.base_prefix else 'no'}\n"
+           f"Pacchetti utente abilitati: {site.ENABLE_USER_SITE}\n\n")
     log = ROOT / "eip_errore_avvio.log"
     try:
-        log.write_text(tb, encoding="utf-8")
+        log.write_text(env + tb, encoding="utf-8")
     except OSError:
         log = None
-    print(tb, file=sys.stderr)
+    print(env + tb, file=sys.stderr)
     try:
         import tkinter as tk
         from tkinter import messagebox
         root = tk.Tk()
         root.withdraw()
         msg = "EIP non è riuscito ad avviarsi.\n\n" + tb.strip().splitlines()[-1]
+        if isinstance(exc, ModuleNotFoundError):
+            msg += ("\n\nManca una libreria per questo Python:\n" + sys.executable
+                    + "\n\nPer installarle, in un terminale:\n"
+                    + f'"{sys.executable.replace("pythonw.exe", "python.exe")}" -m pip install -r requirements.txt')
         if log:
             msg += f"\n\nDettagli salvati in:\n{log}"
         messagebox.showerror("EIP – errore all'avvio", msg)
