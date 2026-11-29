@@ -171,7 +171,8 @@ class TestPipeline(unittest.TestCase):
     def test_whole_image_filters(self):
         geo = {"translate", "rotate", "flip", "resize", "crop", "perspective"}
         flagged = {fid for fid, f in self.reg.filters.items() if f.whole_image}
-        self.assertEqual(flagged, geo)
+        # il deinterlacciamento lavora su righe pari/dispari: su un ritaglio la parità cambierebbe
+        self.assertEqual(flagged, geo | {"deinterlace"})
         # un progetto vecchio con un'area su un filtro geometrico: area ignorata con avviso
         p = Pipeline(self.reg)
         w = p.load_dict({"steps": [{"filter": "crop", "params": {"left": 10},

@@ -12,12 +12,14 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from core import Pipeline, Registry, Step, to_uint8
 from core.region import describe_region, normalize_region
+from core.video import VIDEO_EXT
 from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, OverwriteOriginalError,
                           build_report, check_not_original, load_image, save_image, sha256_file,
                           verify_original)
 
 from .histogram import HistogramPanel
 from .stegolab import StegoLab
+from .videolab import VideoLab
 from .sistema import CONTEXT_EVENTS, MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, open_path, wheel_step
 from .viewer import ImageViewer
 
@@ -99,6 +101,7 @@ class App(_BaseTk):
         m = tk.Menu(self)
         f = tk.Menu(m, tearoff=False)
         f.add_command(label="Apri immagine…", accelerator=MOD_LABEL + "O", command=self.open_image)
+        f.add_command(label="Apri video…", command=self.open_video)
         f.add_separator()
         f.add_command(label="Apri progetto…", command=self.open_project)
         f.add_command(label="Salva progetto…", accelerator=MOD_LABEL + "S", command=self.save_project)
@@ -134,6 +137,8 @@ class App(_BaseTk):
         self.sections.bind("<<NotebookTabChanged>>", lambda e: self._close_popup(), add="+")
         paned = ttk.PanedWindow(self.sections, orient="horizontal")
         self.sections.add(paned, text="  Image enhancement  ")
+        self.video = VideoLab(self.sections, self)
+        self.sections.add(self.video, text="  Video  ")
         self.lab = StegoLab(self.sections, self)
         self.sections.add(self.lab, text="  Laboratorio di steganalisi e steganografia  ")
 
@@ -255,16 +260,17 @@ class App(_BaseTk):
         ttk.Label(sb, textvariable=self.pixel).pack(side="right")
 
     def _bind_keys(self):
-        bind_shortcut(self, "o", lambda e: self.lab.open_dialog() if self._in_lab() else self.open_image())
-        bind_shortcut(self, "s", lambda e: None if self._in_lab() else self.save_project())
-        bind_shortcut(self, "e", lambda e: None if self._in_lab() else self.export_image())
-        bind_shortcut(self, "r", lambda e: None if self._in_lab() else self.export_report())
+        bind_shortcut(self, "o", lambda e: self.lab.open_dialog() if self._in_lab()
+                      else self.video.open_dialog() if self._in_video() else self.open_image())
+        bind_shortcut(self, "s", lambda e: None if self._in_side() else self.save_project())
+        bind_shortcut(self, "e", lambda e: None if self._in_side() else self.export_image())
+        bind_shortcut(self, "r", lambda e: None if self._in_side() else self.export_report())
         self.bind("<F5>", lambda e: self.reload_plugins())
         bind_shortcut(self, "z", lambda e: self._key_undo())
         bind_shortcut(self, "y", lambda e: self._key_redo())
         bind_shortcut(self, "Shift-Z", lambda e: self._key_redo())
         self.bind("<BackSpace>", lambda e: self._key_backspace())
-        self.bind("<F1>", lambda e: None if self._in_lab() else self.describe_selected_step())
+        self.bind("<F1>", lambda e: None if self._in_side() else self.describe_selected_step())
         self.bind("<KeyPress-h>", lambda e: self._key_toggle_hist())
         self.bind("<KeyPress-space>", lambda e: self._space_press())
         self.bind("<KeyRelease-space>", lambda e: self._space_release())
@@ -653,11 +659,18 @@ class App(_BaseTk):
     def _in_lab(self) -> bool:
         return self.sections.select() == str(self.lab)
 
+    def _in_video(self) -> bool:
+        return self.sections.select() == str(self.video)
+
+    def _in_side(self) -> bool:
+        """Sezioni diverse dall'enhancement (laboratorio, video): hanno comandi propri."""
+        return self._in_lab() or self._in_video()
+
     def _typing(self) -> bool:
-        """True se il fuoco è in un campo di testo o la sezione attiva è il laboratorio."""
+        """True se il fuoco è in un campo di testo o la sezione attiva non è l'enhancement."""
         w = self.focus_get()
         cls = w.winfo_class() if w is not None else ""
-        return self._in_lab() or cls in ("Entry", "TEntry", "Text", "Spinbox", "TSpinbox",
+        return self._in_side() or cls in ("Entry", "TEntry", "Text", "Spinbox", "TSpinbox",
                                          "TCombobox", "Listbox")
 
     def _key_toggle_hist(self):
@@ -667,8 +680,8 @@ class App(_BaseTk):
         self._toggle_hist()
 
     def _space_on_widget(self, event, default_script):
-        """Spazio su pulsanti/caselle/alberi: azione standard solo nel laboratorio."""
-        if self._in_lab() and default_script:
+        """Spazio su pulsanti/caselle/alberi: azione standard solo fuori dall'enhancement."""
+        if self._in_side() and default_script:
             self.tk.eval(default_script.replace("%W", str(event.widget)))
         # Altrimenti niente: l'evento prosegue fino al binding della finestra (_space_press).
 
@@ -928,6 +941,15 @@ class App(_BaseTk):
         if not files:
             return
         path = files[0]
+        if self._in_video():
+            if path.lower().endswith(VIDEO_EXT):
+                self.video.load(path)
+            else:
+                messagebox.showwarning(APP_NAME, "Formato video non supportato: " + Path(path).name)
+            return
+        if path.lower().endswith(VIDEO_EXT):            # un video trascinato altrove: va nella sezione Video
+            self.open_video(path)
+            return
         if self._in_lab():
             if path.lower().endswith(READ_EXT):
                 self.lab.load(path)
@@ -1035,7 +1057,8 @@ class App(_BaseTk):
         return True
 
     def quit_app(self):
-        if self.confirm_discard("uscire") and self.lab.confirm_discard("uscire"):
+        if (self.confirm_discard("uscire") and self.lab.confirm_discard("uscire")
+                and self.video.confirm_discard("uscire")):
             self.destroy()
 
     def open_image(self, path=None, keep_chain=False):
@@ -1088,8 +1111,8 @@ class App(_BaseTk):
         return True
 
     def protected_paths(self) -> tuple:
-        """File originali aperti (sezione principale e laboratorio): mai sovrascrivibili."""
-        return tuple(p for p in ((self.info or {}).get("path"), self.lab.path) if p)
+        """File originali aperti (enhancement, video, laboratorio): mai sovrascrivibili."""
+        return tuple(p for p in ((self.info or {}).get("path"), self.lab.path, self.video.path) if p)
 
     def open_project(self, path=None):
         if not self.confirm_discard("aprire un altro progetto"):
@@ -1169,6 +1192,7 @@ class App(_BaseTk):
         self.registry.load()
         self.pipeline.invalidate()
         self._fill_library()
+        self.video.refresh_library()
         self._fill_chain(select=self._selected_index())
         self.schedule_process()
         n_err = len(self.registry.errors)
@@ -1176,6 +1200,13 @@ class App(_BaseTk):
                         + (f", {n_err} errori" if n_err else ""))
         if n_err:
             self.show_plugin_errors()
+
+    def open_video(self, path=None):
+        self.sections.select(self.video)
+        if path:
+            self.video.load(path)
+        else:
+            self.video.open_dialog()
 
     def open_plugin_folder(self):
         open_path(self.root_dir / "plugins")
