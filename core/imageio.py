@@ -10,6 +10,7 @@ import base64
 import datetime as dt
 import hashlib
 import html
+import json
 import os
 import platform
 from pathlib import Path
@@ -86,6 +87,58 @@ def verify_original(info: dict) -> dict:
     return {**res, "sha256_now": now, "status": "ok" if now == info["sha256"] else "modified"}
 
 
+def provenance_path(path: str | Path) -> Path:
+    """File che descrive da dove viene un'immagine (es. fotogramma estratto da un video)."""
+    p = Path(path)
+    return p.with_name(p.name + ".provenienza.json")
+
+
+def read_provenance(path: str | Path, sha256: str) -> dict | None:
+    """Legge il file di provenienza accanto all'immagine, se c'è. "matches" dice se
+    descrive proprio questo file (stesso SHA-256): un file di provenienza copiato
+    accanto a un'altra immagine non deve attribuirle un'origine falsa."""
+    pp = provenance_path(path)
+    if not pp.is_file():
+        return None
+    try:
+        data = json.loads(pp.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("contenuto non valido")
+    except (OSError, ValueError) as exc:
+        return {"sidecar": pp.name, "error": str(exc)}
+    data["sidecar"] = pp.name
+    file_info = data.get("file")
+    data["matches"] = isinstance(file_info, dict) and file_info.get("sha256") == sha256
+    return data
+
+
+def _provenance_html(prov: dict, registry) -> str:
+    e = html.escape
+    if prov.get("error"):
+        return f"<b>ATTENZIONE</b>: il file di provenienza «{e(prov['sidecar'])}» non è leggibile."
+    if not prov.get("matches"):
+        return (f"<b>ATTENZIONE</b>: il file di provenienza «{e(prov['sidecar'])}» non corrisponde a "
+                "questa immagine (SHA-256 diverso): l'origine indicata non è verificabile.")
+    video, fr = prov.get("video"), prov.get("fotogramma")
+    video, fr = (video if isinstance(video, dict) else {}), (fr if isinstance(fr, dict) else {})
+    steps = prov.get("filtri_video")
+    names = []
+    for s in (steps if isinstance(steps, list) else []):
+        if not isinstance(s, dict):
+            continue
+        fid = s.get("filter")
+        f = registry.get(fid) if registry and isinstance(fid, str) else None
+        params = s.get("params")
+        params = ", ".join(f"{k} = {v!r}" for k, v in params.items()) if isinstance(params, dict) else ""
+        names.append(f"{e(f.name if f else str(fid))} ({e(params)})")
+    filters = "; ".join(names) if names else "nessuno (fotogramma originale)"
+    return (f"Fotogramma n. {e(str(fr.get('numero', '?')))} di {e(str(video.get('frames', '?')))} "
+            f"(istante {e(str(fr.get('istante', '?')))}) estratto con {e(str(prov.get('software', '?')))} "
+            f"dal video <code>{e(str(video.get('path', '?')))}</code>, SHA-256 "
+            f"<code>{e(str(video.get('sha256', '?')))}</code>.<br>Filtri video applicati prima "
+            f"dell'estrazione: {filters}.<br><small>Dati dal file «{e(prov['sidecar'])}».</small>")
+
+
 def sha256_file(path: str | Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -114,6 +167,9 @@ def load_image(path: str | Path) -> tuple[np.ndarray, dict]:
         "channels": 1 if raw.ndim == 2 else int(raw.shape[2]),
         "dtype": str(raw.dtype),
     }
+    prov = read_provenance(path, info["sha256"])
+    if prov is not None:
+        info["provenance"] = prov
     if raw.ndim == 3:
         if raw.shape[2] == 4:
             raw = cv2.cvtColor(raw, cv2.COLOR_BGRA2RGB)
@@ -194,6 +250,9 @@ def build_report(info: dict, original: np.ndarray, result: np.ndarray,
     modules = "".join(f"<li><code>{e(Path(p).name)}</code> sha256 <code>{registry.file_hashes.get(p, '?')}</code></li>"
                       for p in used_files)
 
+    prov_row = (f"<tr><th>Provenienza</th><td>{_provenance_html(info['provenance'], registry)}</td></tr>"
+                if info.get("provenance") else "")
+
     return f"""<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Report di elaborazione - {e(Path(info['path']).name)}</title>
 <style>
@@ -213,6 +272,7 @@ th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
 <h2>1. Reperto (immagine originale)</h2>
 <table>
 <tr><th>File</th><td><code>{e(info['path'])}</code></td></tr>
+{prov_row}
 <tr><th>SHA-256 file</th><td><code>{info['sha256']}</code> (calcolato all'apertura)</td></tr>
 <tr><th>Aperto il</th><td>{e(_human_time(info.get('opened_at')))}</td></tr>
 <tr><th>Verifica di integrità</th><td>{ver_text}</td></tr>

@@ -35,7 +35,7 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 | **Integrità** | SHA-256 del file originale al caricamento, dell'immagine esportata e del codice dei filtri usati. File aperti in sola lettura; orientamento EXIF ignorato (si vedono i pixel come sono memorizzati). **Nessun salvataggio può sovrascrivere il file originale** (esportazione, report, progetto, laboratorio, riga di comando). |
 | **Ripetibilità** | La catena si salva in un progetto JSON (con hash dell'originale) e si può riapplicare anche da riga di comando. |
 | **Report** | Report HTML autonomo: reperto, hash, **verifica di integrità** (lo SHA-256 dell'originale viene ricalcolato al momento del report e confrontato con quello dell'apertura; se il file è cambiato o non c'è più compare un avviso in rosso), ogni passo con i suoi parametri e versione, software usato, anteprime prima/dopo. |
-| **Apertura** | Da menu (Ctrl+O) o **trascinando** un'immagine (o un progetto `.json`) sulla finestra. Una nuova immagine è un nuovo lavoro (la catena riparte vuota); se c'è lavoro **non salvato** il programma chiede prima se salvare il progetto, scartare o annullare. Lo stesso vale per l'apertura di un progetto, per la chiusura della finestra e, nel laboratorio, per un'immagine stego non ancora salvata. |
+| **Apertura** | Da menu (Ctrl+O) o **trascinando** un'immagine (o un progetto `.json`) sulla finestra; un video trascinato si apre nella sezione Video. Una nuova immagine è un nuovo lavoro (la catena riparte vuota); se c'è lavoro **non salvato** il programma chiede prima se salvare il progetto, scartare o annullare. Lo stesso vale per l'apertura di un progetto, per la chiusura della finestra e, nel laboratorio, per un'immagine stego non ancora salvata. |
 | **Descrizioni** | Pulsante **ℹ Descrizione** (o F1), oppure **tasto destro** su un filtro della libreria o della catena: spiega come funziona il filtro selezionato, quando usarlo, a cosa fare attenzione e quali parametri sono applicati all'immagine. |
 | **Filtri su un'area** | Ogni passo può essere limitato a un **rettangolo, un'ellisse o un poligono** disegnati sull'immagine, con bordo sfumato e opzione *inverti* (applica fuori dall'area). I filtri statistici (stretching, CLAHE…) calcolano le statistiche sull'area scelta. L'area è salvata nel progetto e descritta nel report. |
 | **Istogramma** | Sotto l'immagine (tasto **H** per mostrarlo/nasconderlo): luminanza o canali RGB, scala lineare o logaritmica, confronto con l'originale (contorno giallo), limitabile all'area del passo selezionato. Statistiche: min/max, media, deviazione standard, mediana, livelli usati, % di pixel saturati a nero/bianco; passando il mouse si legge il conteggio di ogni livello. |
@@ -54,6 +54,7 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 | Bordi | Sobel, Canny |
 | Geometria | Traslazione (anche sub-pixel), Rotazione, Rifletti, Ridimensiona, Ritaglio, **Trasformazione proiettiva** (4 punti cliccati sull'immagine, proporzioni automatiche o da misure reali, uscita solo area o immagine intera) |
 | Analisi *(plug-in)* | Error Level Analysis |
+| Video *(plug-in)* | Deinterlacciamento dei fotogrammi: interpolazione, adattivo (corregge solo dove c'è il pettine, con mappa delle zone corrette), fusione dei semiquadri, estrazione del semiquadro (solo pixel originali, metà altezza) |
 | Frequenza (Fourier) *(plug-in)* | Spettro FFT (modulo log o fase, finestra di Hann), Filtro in frequenza (passa-basso / passa-alto / passa-banda / elimina-banda; profilo ideale, gaussiano o Butterworth; vista della funzione di trasferimento), Notch manuale (si cliccano i picchi sullo spettro), Notch automatico |
 
 ## Scrivere un plug-in
@@ -99,9 +100,81 @@ passo. "Tutta" rimuove l'area. Il tasto destro sposta sempre la vista.
 *Azzera* → clicca i 4 angoli dell'oggetto (l'ordine viene sistemato da solo) → trascina i
 punti per rifinire → *✔ Fine selezione punti*. Per una targa italiana usa *Misure reali* 52 × 11.
 
+## Sezione Video
+
+Seconda scheda della finestra. Il video è aperto in **sola lettura** e non viene mai modificato.
+
+* **Apertura**: *Apri video…*, *File > Apri video…* o trascinando il file (MP4, MOV, AVI, MKV, MPG,
+  VOB, TS/MTS, MOD/TOD, DV…). All'apertura il programma conta i fotogrammi realmente presenti e calcola
+  lo SHA-256 del file: il numero di fotogrammi e la frequenza scritti nell'intestazione possono essere
+  sbagliati (es. nei file DV) e vengono segnalati nella barra di stato. Se la frequenza dichiarata non
+  è valida viene calcolata dagli istanti dei fotogrammi.
+* **ℹ Dettagli**: percorso, SHA-256 e dimensione del file, risoluzione, codec, fotogrammi contati e
+  dichiarati, frequenza (e da dove viene), durata. Lo SHA-256 serve a confrontare il file con quello
+  acquisito.
+* **Fotogramma esatto**: i fotogrammi sono sempre decodificati in sequenza, quindi il numero mostrato è
+  esatto anche con MPEG-2 e H.264 (il salto diretto di OpenCV può fermarsi su un fotogramma vicino).
+  Si scorre con il cursore, i pulsanti, *Vai a* o i tasti ← / → (Maiusc = 10 fotogrammi), Inizio, Fine.
+  Andare avanti è veloce; tornare indietro oltre la cache rilegge il video dall'inizio.
+* **Visualizzazione**: zoom con la rotella (*100%* e *Adatta* nella barra), come nell'enhancement.
+  *Mostra originale (senza filtri)* fa vedere il fotogramma così com'è nel file, per confrontarlo
+  con il risultato della catena.
+* **Filtri video**: catena propria, applicata a ogni fotogramma, con anteprima sul fotogramma corrente.
+  Compaiono i filtri la cui categoria contiene «Video» (es. il deinterlacciamento); con *Mostra tutti i
+  filtri* si può usare qualunque filtro. I passi si riordinano (▲ / ▼), si attivano o disattivano
+  (*On/Off*) e si tolgono (*Rimuovi* o Canc); *ℹ Descrizione del filtro* spiega il filtro selezionato.
+* **Salva fotogramma**: PNG o TIFF (solo formati senza perdita), originale o con i filtri video, e
+  accanto il file `<nome>.provenienza.json` (video e suo SHA-256, numero e istante del fotogramma,
+  filtri applicati con i parametri). Con *poi apri nell'enhancement* il fotogramma passa subito alla
+  prima scheda; il **report** riporta la provenienza («Fotogramma n. … di …», SHA-256 del video,
+  filtri video), ma solo se lo SHA-256 dell'immagine coincide con quello registrato: se l'immagine
+  è stata modificata dopo il salvataggio, o il file di provenienza è stato copiato accanto a un'altra
+  immagine, il report lo segnala come non verificabile.
+* **Esporta video**: MKV **senza perdita** (FFV1, predefinito; file grandi, si apre con VLC) oppure MP4
+  compresso (MPEG-4, con perdita). Il file viene scritto con un nome provvisorio (`<nome>.parziale.mkv`)
+  e rinominato solo alla fine: se un filtro va in errore l'esportazione si ferma e con **Annulla** non
+  resta nessun file. Accanto al video viene scritto `<nome>.registro.json` (hash di ingresso e uscita,
+  catena, parametri, note). L'audio non viene esportato.
+
+### Deinterlacciamento (plug-in `plugins/deinterlacciamento.py`)
+
+Nei video interlacciati (telecamere analogiche, molti DVR di videosorveglianza, TV SD) ogni
+fotogramma contiene due **semiquadri** ripresi in istanti diversi (circa 1/50 s in PAL, 1/60 s in
+NTSC): le righe pari e quelle dispari. Se il soggetto si muove i bordi appaiono «a pettine».
+
+| Metodo | Cosa fa | Quando |
+|---|---|---|
+| Interpolazione | tiene un semiquadro e ricostruisce l'altro come media della riga sopra e di quella sotto | pettine diffuso su tutta l'immagine |
+| Adattivo | interpola solo dove riconosce il pettine (soglia regolabile); altrove lascia i pixel originali. *Mostra le zone corrette* le colora di rosso | scene in gran parte ferme: tiene la piena risoluzione verticale dove non c'è movimento |
+| Fusione dei semiquadri | media verticale pesata 1-2-1: il pettine diventa un «fantasma» sfumato | quando non si vuole scartare nessuna riga |
+| Estrai il semiquadro | restituisce solo le righe di un semiquadro (metà altezza) | la scelta più prudente: solo pixel originali di un unico istante |
+
+* Va messo come **primo passo**, prima di ridimensionare, ruotare o raddrizzare; lavora sempre
+  sull'intera immagine (la parità delle righe conta, quindi niente aree).
+* Conviene provare **entrambi i semiquadri**: mostrano il soggetto in due istanti e uno può essere
+  più nitido dell'altro. Quale semiquadro viene ripreso per primo dipende dalla sorgente (di solito
+  il superiore/pari per l'NTSC e l'inferiore/dispari per il DV PAL).
+* L'interpolazione inventa metà delle righe; il metodo adattivo può scambiare per pettine righe sottili
+  orizzontali vere. Se il video è stato ridimensionato o ricompresso dopo la ripresa le righe dei due
+  semiquadri possono essere già mescolate e il filtro funziona male.
+
+**Video di prova.** Le prove sono state fatte con due file pubblici di FFmpeg
+(<https://samples.ffmpeg.org/>), che **non sono nel repository** perché vi compaiono persone:
+
+| | `jvc_ntsc.mod` | `dv_pal.dv` |
+|---|---|---|
+| Origine | videocamera JVC (MPEG-2) | videocamera DV |
+| Risoluzione | 720 × 480 | 720 × 576 |
+| Fotogrammi contati / dichiarati | 495 / 496 | 72 / 170667 (valore errato) |
+| Fotogrammi al secondo | 29,97 | 25 (calcolati) |
+| Primo semiquadro | pari (superiore) | dispari (inferiore) |
+
+Con il file DV FFmpeg può scrivere nel terminale «AC EOB marker is absent»: il file contiene piccoli
+errori di flusso che il decodificatore nasconde; il video si apre comunque.
+
 ## Laboratorio di steganalisi e steganografia
 
-Seconda sezione della finestra (scheda in alto). Lavora sui pixel a 8 bit letti direttamente
+Terza sezione della finestra (scheda in alto). Lavora sui pixel a 8 bit letti direttamente
 dal file, separata dalla catena di enhancement, e **non modifica mai il file aperto**.
 
 **① Steganografia (inserimento)**: nasconde un testo o un file nei bit meno significativi (LSB).
@@ -151,8 +224,9 @@ core/pipeline.py     catena non distruttiva, cache, salvataggio JSON
 core/imageio.py      I/O immagini, hash SHA-256, report HTML
 core/region.py       aree di applicazione dei filtri
 core/stego.py        steganografia LSB e steganalisi (senza interfaccia, testato)
-gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py,
-                     sistema.py = differenze Windows/macOS/Linux)
+core/video.py        lettura dei video, fotogrammi con provenienza, esportazione (senza interfaccia, testato)
+gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py, videolab.py,
+                     paramform.py = controlli dei parametri, sistema.py = differenze Windows/macOS/Linux)
 esempi/              immagini di prova
 logo/                logo (SVG, PNG, ICO) e script che lo genera: python logo/genera_logo.py
 filters/             filtri built-in (caricati con lo stesso meccanismo dei plug-in)
@@ -162,9 +236,11 @@ tests/               test automatici:  python -m unittest discover tests
 
 ## Limiti noti / sviluppi futuri
 
-* Solo immagini fisse (niente video, quindi niente media/stabilizzazione di fotogrammi).
+* Video: i filtri lavorano su un fotogramma alla volta (niente media o stabilizzazione fra fotogrammi,
+  niente separazione dei semiquadri in fotogrammi distinti); l'audio non viene esportato.
 * Misure su un piano (lunghezze reali) a partire dalla trasformazione proiettiva.
-* I filtri geometrici (traslazione, rotazione, rifletti, ridimensiona, ritaglio, prospettiva) agiscono
-  sempre sull'intera immagine: per loro il riquadro *Area di applicazione* è disattivato.
+* I filtri geometrici (traslazione, rotazione, rifletti, ridimensiona, ritaglio, prospettiva) e il
+  deinterlacciamento agiscono sempre sull'intera immagine: per loro il riquadro *Area di applicazione*
+  è disattivato.
 * I parametri del deblur vanno stimati a mano (si potrebbe stimarli dallo spettro FFT).
 * Esportazione a 8 bit (PNG/JPEG/BMP) o 16 bit (TIFF); l'elaborazione interna è in float32.
