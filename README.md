@@ -107,21 +107,70 @@ Seconda scheda della finestra. Il video è aperto in **sola lettura** e non vien
 * **Apertura**: *Apri video…*, *File > Apri video…* o trascinando il file (MP4, MOV, AVI, MKV, MPG,
   VOB, TS/MTS, MOD/TOD, DV…). All'apertura il programma conta i fotogrammi realmente presenti e calcola
   lo SHA-256 del file: il numero di fotogrammi e la frequenza scritti nell'intestazione possono essere
-  sbagliati (es. nei file DV) e vengono segnalati.
+  sbagliati (es. nei file DV) e vengono segnalati nella barra di stato. Se la frequenza dichiarata non
+  è valida viene calcolata dagli istanti dei fotogrammi.
+* **ℹ Dettagli**: percorso, SHA-256 e dimensione del file, risoluzione, codec, fotogrammi contati e
+  dichiarati, frequenza (e da dove viene), durata. Lo SHA-256 serve a confrontare il file con quello
+  acquisito.
 * **Fotogramma esatto**: i fotogrammi sono sempre decodificati in sequenza, quindi il numero mostrato è
   esatto anche con MPEG-2 e H.264 (il salto diretto di OpenCV può fermarsi su un fotogramma vicino).
   Si scorre con il cursore, i pulsanti, *Vai a* o i tasti ← / → (Maiusc = 10 fotogrammi), Inizio, Fine.
+  Andare avanti è veloce; tornare indietro oltre la cache rilegge il video dall'inizio.
+* **Visualizzazione**: zoom con la rotella (*100%* e *Adatta* nella barra), come nell'enhancement.
+  *Mostra originale (senza filtri)* fa vedere il fotogramma così com'è nel file, per confrontarlo
+  con il risultato della catena.
 * **Filtri video**: catena propria, applicata a ogni fotogramma, con anteprima sul fotogramma corrente.
   Compaiono i filtri la cui categoria contiene «Video» (es. il deinterlacciamento); con *Mostra tutti i
-  filtri* si può usare qualunque filtro.
-* **Salva fotogramma**: PNG o TIFF, originale o con i filtri video, e accanto il file
-  `<nome>.provenienza.json` (video e suo SHA-256, numero e istante del fotogramma, filtri applicati).
-  Con *poi apri nell'enhancement* il fotogramma passa subito alla prima scheda; il **report** riporta
-  la provenienza, ma solo se lo SHA-256 dell'immagine coincide con quello registrato.
+  filtri* si può usare qualunque filtro. I passi si riordinano (▲ / ▼), si attivano o disattivano
+  (*On/Off*) e si tolgono (*Rimuovi* o Canc); *ℹ Descrizione del filtro* spiega il filtro selezionato.
+* **Salva fotogramma**: PNG o TIFF (solo formati senza perdita), originale o con i filtri video, e
+  accanto il file `<nome>.provenienza.json` (video e suo SHA-256, numero e istante del fotogramma,
+  filtri applicati con i parametri). Con *poi apri nell'enhancement* il fotogramma passa subito alla
+  prima scheda; il **report** riporta la provenienza («Fotogramma n. … di …», SHA-256 del video,
+  filtri video), ma solo se lo SHA-256 dell'immagine coincide con quello registrato: se l'immagine
+  è stata modificata dopo il salvataggio, o il file di provenienza è stato copiato accanto a un'altra
+  immagine, il report lo segnala come non verificabile.
 * **Esporta video**: MKV **senza perdita** (FFV1, predefinito; file grandi, si apre con VLC) oppure MP4
-  compresso (MPEG-4, con perdita). Il file viene scritto con un nome provvisorio e rinominato solo alla
-  fine; se un filtro va in errore l'esportazione si ferma. Accanto al video viene scritto
-  `<nome>.registro.json` (hash di ingresso e uscita, catena, parametri). L'audio non viene esportato.
+  compresso (MPEG-4, con perdita). Il file viene scritto con un nome provvisorio (`<nome>.parziale.mkv`)
+  e rinominato solo alla fine: se un filtro va in errore l'esportazione si ferma e con **Annulla** non
+  resta nessun file. Accanto al video viene scritto `<nome>.registro.json` (hash di ingresso e uscita,
+  catena, parametri, note). L'audio non viene esportato.
+
+### Deinterlacciamento (plug-in `plugins/deinterlacciamento.py`)
+
+Nei video interlacciati (telecamere analogiche, molti DVR di videosorveglianza, TV SD) ogni
+fotogramma contiene due **semiquadri** ripresi in istanti diversi (circa 1/50 s in PAL, 1/60 s in
+NTSC): le righe pari e quelle dispari. Se il soggetto si muove i bordi appaiono «a pettine».
+
+| Metodo | Cosa fa | Quando |
+|---|---|---|
+| Interpolazione | tiene un semiquadro e ricostruisce l'altro come media della riga sopra e di quella sotto | pettine diffuso su tutta l'immagine |
+| Adattivo | interpola solo dove riconosce il pettine (soglia regolabile); altrove lascia i pixel originali. *Mostra le zone corrette* le colora di rosso | scene in gran parte ferme: tiene la piena risoluzione verticale dove non c'è movimento |
+| Fusione dei semiquadri | media verticale pesata 1-2-1: il pettine diventa un «fantasma» sfumato | quando non si vuole scartare nessuna riga |
+| Estrai il semiquadro | restituisce solo le righe di un semiquadro (metà altezza) | la scelta più prudente: solo pixel originali di un unico istante |
+
+* Va messo come **primo passo**, prima di ridimensionare, ruotare o raddrizzare; lavora sempre
+  sull'intera immagine (la parità delle righe conta, quindi niente aree).
+* Conviene provare **entrambi i semiquadri**: mostrano il soggetto in due istanti e uno può essere
+  più nitido dell'altro. Quale semiquadro viene ripreso per primo dipende dalla sorgente (di solito
+  il superiore/pari per l'NTSC e l'inferiore/dispari per il DV PAL).
+* L'interpolazione inventa metà delle righe; il metodo adattivo può scambiare per pettine righe sottili
+  orizzontali vere. Se il video è stato ridimensionato o ricompresso dopo la ripresa le righe dei due
+  semiquadri possono essere già mescolate e il filtro funziona male.
+
+**Video di prova.** Le prove sono state fatte con due file pubblici di FFmpeg
+(<https://samples.ffmpeg.org/>), che **non sono nel repository** perché vi compaiono persone:
+
+| | `jvc_ntsc.mod` | `dv_pal.dv` |
+|---|---|---|
+| Origine | videocamera JVC (MPEG-2) | videocamera DV |
+| Risoluzione | 720 × 480 | 720 × 576 |
+| Fotogrammi contati / dichiarati | 495 / 496 | 72 / 170667 (valore errato) |
+| Fotogrammi al secondo | 29,97 | 25 (calcolati) |
+| Primo semiquadro | pari (superiore) | dispari (inferiore) |
+
+Con il file DV FFmpeg può scrivere nel terminale «AC EOB marker is absent»: il file contiene piccoli
+errori di flusso che il decodificatore nasconde; il video si apre comunque.
 
 ## Laboratorio di steganalisi e steganografia
 
