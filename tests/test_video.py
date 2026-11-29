@@ -178,7 +178,10 @@ class TestVideo(unittest.TestCase):
         html = build_report(info, img, img, Pipeline(self.reg), self.reg)
         self.assertIn("Deinterlacciamento", html)
         # immagine modificata dopo il salvataggio: la provenienza non deve più valere
-        cv2.imwrite(str(dst), np.zeros((H, W, 3), np.uint8))
+        # imencode + tofile: su Windows cv2.imwrite non scrive nei percorsi non ASCII
+        ok, buf = cv2.imencode(".png", np.zeros((H, W, 3), np.uint8))
+        self.assertTrue(ok)
+        buf.tofile(str(dst))
         img, info = load_image(dst)
         self.assertFalse(info["provenance"]["matches"])
         self.assertIn("non corrisponde", build_report(info, img, img, Pipeline(self.reg), self.reg))
