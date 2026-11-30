@@ -111,6 +111,12 @@ class Filter:
     # True per i filtri che agiscono sempre sull'intera immagine (es. geometrici:
     # ritaglio, ridimensiona, rotazione…): la GUI non permette di limitarli a un'area.
     whole_image: bool = False
+    # per i filtri che calcolano statistiche (percentili, medie, istogrammi): come
+    # limitarle all'area scelta quando il passo è applicato a un'area.
+    #   ""      il filtro non usa statistiche: riceve l'area più un margine di contesto
+    #   "mask"  apply() riceve anche area=maschera booleana (H, W), o None = tutta l'immagine
+    #   "box"   il filtro riceve solo il riquadro che contiene l'area, senza margine
+    area_stats: str = ""
     version: str = "1.0"
 
     # valorizzato dal loader: da quale file proviene il filtro
@@ -130,9 +136,13 @@ class Filter:
         values = values or {}
         return {p.name: p.coerce(values.get(p.name, p.default)) for p in cls.params}
 
-    def run(self, img: np.ndarray, params: dict[str, Any]) -> np.ndarray:
-        """Esegue il filtro garantendo la convenzione su shape/dtype/range."""
-        out = self.apply(img.copy(), **self.normalize_params(params))
+    def run(self, img: np.ndarray, params: dict[str, Any],
+            area: np.ndarray | None = None) -> np.ndarray:
+        """Esegue il filtro garantendo la convenzione su shape/dtype/range.
+
+        `area` (maschera booleana) arriva ad apply() solo se area_stats == "mask"."""
+        extra = {"area": area} if self.area_stats == "mask" else {}
+        out = self.apply(img.copy(), **self.normalize_params(params), **extra)
         return ensure_rgb_float(out)
 
 

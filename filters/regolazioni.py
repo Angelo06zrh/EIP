@@ -133,6 +133,8 @@ class ColorBalance(Filter):
     id = "color_balance"
     name = "Bilanciamento colore"
     category = "1. Regolazioni"
+    version = "1.1"                 # 1.1: su un'area, media calcolata solo sull'area
+    area_stats = "mask"
     description = "Moltiplica ciascun canale per un guadagno (correzione dominante)."
     info = """Come funziona: moltiplica ciascun canale per un guadagno. In modalità automatica ("gray world") assume che la scena in media sia grigia e calcola i guadagni che rendono neutra la media.
 
@@ -147,9 +149,9 @@ Attenzione: il colore "reale" di un oggetto non è ricostruibile con certezza; i
                    help="Ignora i guadagni e rende neutra la media dell'immagine"),
     ]
 
-    def apply(self, img, r, g, b, gray_world):
+    def apply(self, img, r, g, b, gray_world, area=None):
         if gray_world:
-            m = img.reshape(-1, 3).mean(axis=0) + 1e-6
+            m = (img.reshape(-1, 3) if area is None else img[area]).mean(axis=0) + 1e-6
             gains = m.mean() / m
         else:
             gains = np.array([r, g, b], np.float32)

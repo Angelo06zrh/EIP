@@ -24,6 +24,8 @@ class AutoStretch(Filter):
     id = "auto_stretch"
     name = "Stretching automatico"
     category = "2. Istogramma"
+    version = "1.1"                 # 1.1: su un'area, statistiche calcolate solo sull'area
+    area_stats = "mask"
     description = "Stira l'istogramma fra i percentili scelti (contrast stretching)."
     info = """Come funziona: trova i valori ai percentili scelti (es. 0,5% e 99,5%) e li mappa su nero e bianco, stirando l'istogramma. Ignorare una piccola percentuale evita che pochi pixel estremi (riflessi, pixel caldi) blocchino lo stretching.
 
@@ -36,9 +38,9 @@ Attenzione: in modalità "per canale" cambia anche il bilanciamento del colore."
         Param.bool("per_channel", "Per canale (corregge anche il colore)", False),
     ]
 
-    def apply(self, img, low, high, per_channel):
+    def apply(self, img, low, high, per_channel, area=None):
         def stretch(x):
-            lo, hi = np.percentile(x, [low, high])
+            lo, hi = np.percentile(x if area is None else x[area], [low, high])
             return (x - lo) / max(hi - lo, 1e-6)
         if per_channel:
             return np.dstack([stretch(img[..., c]) for c in range(3)])
@@ -49,6 +51,8 @@ class Equalize(Filter):
     id = "hist_equalize"
     name = "Equalizzazione istogramma"
     category = "2. Istogramma"
+    version = "1.1"                 # 1.1: su un'area, statistiche calcolate solo sull'area
+    area_stats = "mask"
     description = "Equalizzazione globale dell'istogramma della luminanza (65536 livelli)."
     info = """Come funziona: ridistribuisce i livelli di luminanza in modo che l'istogramma risultante sia il più uniforme possibile (trasformazione basata sulla funzione di distribuzione cumulativa). Lavora sulla luminanza L*, i colori restano invariati.
 
@@ -56,9 +60,9 @@ Quando usarlo: immagini a basso contrasto dove si vuole massimizzare la separazi
 
 Attenzione: è globale: può peggiorare zone già ben esposte e amplifica molto il rumore. Spesso CLAHE dà risultati migliori."""
 
-    def apply(self, img):
+    def apply(self, img, area=None):
         def eq(x):
-            hist, _ = np.histogram(x, bins=65536, range=(0, 1))
+            hist, _ = np.histogram(x if area is None else x[area], bins=65536, range=(0, 1))
             cdf = hist.cumsum().astype(np.float64)
             cdf = (cdf - cdf[cdf > 0].min()) / max(cdf[-1] - cdf[cdf > 0].min(), 1)
             return np.clip(cdf[_u16(x)], 0, 1).astype(np.float32)
@@ -69,6 +73,8 @@ class Clahe(Filter):
     id = "clahe"
     name = "CLAHE (equalizzazione adattiva)"
     category = "2. Istogramma"
+    version = "1.1"                 # 1.1: su un'area, zone calcolate solo sul suo riquadro
+    area_stats = "box"              # lavora per zone rettangolari: serve un riquadro
     description = ("Contrast Limited Adaptive Histogram Equalization: equalizza per zone, "
                    "fa emergere dettagli in aree molto scure o molto chiare.")
     info = """Come funziona: divide l'immagine in una griglia di zone, equalizza l'istogramma di ognuna limitando l'amplificazione (limite di contrasto) e raccorda le zone con interpolazione bilineare.

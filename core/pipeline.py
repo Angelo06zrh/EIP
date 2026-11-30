@@ -52,7 +52,7 @@ class Pipeline:
     def __init__(self, registry: Registry):
         self.registry = registry
         self.steps: list[Step] = []
-        self._cache: list[tuple[str, np.ndarray]] = []   # (firma cumulativa, output)
+        self._cache: list[tuple[str, np.ndarray, str | None]] = []   # (firma cumulativa, output, errore)
         self.last_results: list[StepResult] = []
         self._lock = threading.Lock()      # la GUI elabora in un thread separato
 
@@ -89,18 +89,28 @@ class Pipeline:
 
     def process(self, original: np.ndarray, steps: list[Step] | None = None) -> np.ndarray:
         """Applica in ordine i passi (default: quelli correnti) all'originale."""
-        with self._lock:
-            return self._process(original, self.steps if steps is None else steps)
+        return self.process_with_results(original, steps)[0]
 
-    def _process(self, original: np.ndarray, steps: list[Step]) -> np.ndarray:
+    def process_with_results(self, original: np.ndarray, steps: list[Step] | None = None
+                             ) -> tuple[np.ndarray, list[StepResult]]:
+        """Come process(), ma restituisce anche gli esiti di QUESTA elaborazione:
+        last_results può essere sostituito da un'altra elaborazione in un altro thread."""
+        with self._lock:
+            # copia: gli esiti devono descrivere i passi come erano al momento dell'esecuzione
+            run_steps = copy.deepcopy(self.steps if steps is None else steps)
+            img, results = self._process(original, run_steps)
+            self.last_results = results
+            return img, results
+
+    def _process(self, original: np.ndarray, steps: list[Step]) -> tuple[np.ndarray, list[StepResult]]:
         img = original
         sig = f"orig:{id(original)}"
-        self.last_results = []
+        results: list[StepResult] = []
         for i, step in enumerate(steps):
             sig = sig + "|" + step.signature()
             if i < len(self._cache) and self._cache[i][0] == sig:
-                img = self._cache[i][1]
-                self.last_results.append(StepResult(step, 0.0))
+                _, img, error = self._cache[i]           # anche l'errore resta memorizzato
+                results.append(StepResult(step, 0.0, error))
                 continue
             del self._cache[i:]                      # cache non più valida da qui
             t0 = time.perf_counter()
@@ -117,9 +127,9 @@ class Pipeline:
                             img = f.run(img, step.params)
                     except Exception as exc:        # un filtro difettoso non blocca tutto
                         error = f"{type(exc).__name__}: {exc}"
-            self.last_results.append(StepResult(step, time.perf_counter() - t0, error))
-            self._cache.append((sig, img))
-        return img
+            results.append(StepResult(step, time.perf_counter() - t0, error))
+            self._cache.append((sig, img, error))
+        return img, results
 
     # --- persistenza ---------------------------------------------------
     def to_dict(self) -> dict:
