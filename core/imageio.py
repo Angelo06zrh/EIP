@@ -210,11 +210,14 @@ def _thumb_b64(img: np.ndarray, max_side: int = 480) -> str:
 
 def build_report(info: dict, original: np.ndarray, result: np.ndarray,
                  pipeline, registry, operator: str = "", notes: str = "",
-                 verification: dict | None = None) -> str:
+                 verification: dict | None = None, results: list | None = None) -> str:
     """Report HTML autonomo (immagini incorporate) del trattamento eseguito.
 
     L'integrità dell'originale viene verificata ricalcolandone lo SHA-256 al momento
-    del report (se non viene passata una verifica già fatta)."""
+    del report (se non viene passata una verifica già fatta).
+
+    `results` sono gli esiti dei passi (Pipeline.process_with_results); se mancano si usa
+    pipeline.last_results. Un passo risulta "applicato" solo se il suo esito lo conferma."""
     e = html.escape
     now = _now()
     ver = verification or verify_original(info)
@@ -232,6 +235,10 @@ def build_report(info: dict, original: np.ndarray, result: np.ndarray,
     else:
         ver_text = (f"<b>ATTENZIONE</b>: impossibile rileggere il file originale per verificarne "
                     f"l'integrità ({e(ver['error'] or '')}).")
+    outcomes = pipeline.last_results if results is None else results
+    # gli esiti valgono solo se descrivono esattamente questa catena
+    known = [r.step.signature() for r in outcomes] == [s.signature() for s in pipeline.steps]
+    failed = unknown = 0
     rows = []
     for i, step in enumerate(pipeline.steps, 1):
         f = registry.get(step.filter_id)
@@ -241,7 +248,16 @@ def build_report(info: dict, original: np.ndarray, result: np.ndarray,
         src = Path(f.source).name if f else "-"
         params = "<br>".join(f"{e(k)} = <code>{e(repr(v))}</code>" for k, v in step.params.items()) or "-"
         params += f"<br><i>Area:</i> {e(describe_region(step.region))}"
-        state = "applicato" if step.enabled else "<i>disabilitato</i>"
+        if not step.enabled:
+            state = "<i>disabilitato</i>"
+        elif not known:
+            unknown += 1
+            state = "<b>esito non disponibile</b>"
+        elif outcomes[i - 1].error:
+            failed += 1
+            state = f"<b>NON APPLICATO</b><br><small>{e(outcomes[i - 1].error)}</small>"
+        else:
+            state = "applicato"
         rows.append(f"<tr><td>{i}</td><td><b>{e(name)}</b><br><small>{e(desc)}</small></td>"
                     f"<td>{params}</td><td>{state}</td><td><code>{e(step.filter_id)}</code> v{e(ver)}"
                     f"<br><small>{e(src)}</small></td></tr>")
@@ -249,6 +265,15 @@ def build_report(info: dict, original: np.ndarray, result: np.ndarray,
                          if registry.get(s.filter_id)})
     modules = "".join(f"<li><code>{e(Path(p).name)}</code> sha256 <code>{registry.file_hashes.get(p, '?')}</code></li>"
                       for p in used_files)
+
+    chain_warning = ""
+    if failed:
+        chain_warning = (f"<p><b>ATTENZIONE</b>: {failed} {'passo' if failed == 1 else 'passi'} su "
+                         f"{len(pipeline.steps)} non {'è stato applicato' if failed == 1 else 'sono stati applicati'} "
+                         "per un errore: l'immagine elaborata non ne tiene conto.</p>")
+    elif unknown:
+        chain_warning = ("<p><b>ATTENZIONE</b>: l'esito dei passi non è disponibile: questa catena non "
+                         "corrisponde all'ultima elaborazione eseguita.</p>")
 
     prov_row = (f"<tr><th>Provenienza</th><td>{_provenance_html(info['provenance'], registry)}</td></tr>"
                 if info.get("provenance") else "")
@@ -283,6 +308,7 @@ th{{background:#f2f2f2}} code{{font-size:12px;word-break:break-all}}
 mai sul file originale e ne impedisce la sovrascrittura in fase di salvataggio.</p>
 
 <h2>2. Catena di elaborazione</h2>
+{chain_warning}
 <table><tr><th>#</th><th>Filtro</th><th>Parametri</th><th>Stato</th><th>Modulo</th></tr>
 {''.join(rows) or '<tr><td colspan=5>Nessun filtro applicato</td></tr>'}
 </table>

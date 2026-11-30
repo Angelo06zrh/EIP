@@ -598,10 +598,9 @@ class App(_BaseTk):
 
         def work():
             try:
-                out, err = self.pipeline.process(original, steps), None
+                (out, results), err = self.pipeline.process_with_results(original, steps), None
             except Exception as exc:          # pragma: no cover
-                out, err = None, exc
-            results = list(self.pipeline.last_results)
+                out, err, results = None, exc, []
             self._done_q.put((out, err, results))     # Tk non è thread-safe: niente after() qui
 
         threading.Thread(target=work, daemon=True).start()
@@ -1139,12 +1138,13 @@ class App(_BaseTk):
         if self.original is None:
             messagebox.showinfo(APP_NAME, "Apri prima un'immagine.")
             return None
-        return self.pipeline.process(self.original)      # sincrono: risultato aggiornato
+        return self.pipeline.process_with_results(self.original)      # sincrono: risultato aggiornato
 
     def export_image(self):
-        out = self._need_result()
-        if out is None:
+        done = self._need_result()
+        if done is None:
             return
+        out, _ = done
         path = filedialog.asksaveasfilename(
             title="Esporta immagine", defaultextension=".png",
             filetypes=[("PNG (senza perdita)", "*.png"), ("TIFF 16 bit", "*.tif"),
@@ -1160,9 +1160,10 @@ class App(_BaseTk):
         self.status.set(f"Esportata {path}  –  SHA-256 {sha256_file(path)[:16]}…")
 
     def export_report(self):
-        out = self._need_result()
-        if out is None:
+        done = self._need_result()
+        if done is None:
             return
+        out, results = done
         operator = simpledialog.askstring(APP_NAME, "Operatore (nome e cognome):", parent=self) or ""
         notes = simpledialog.askstring(APP_NAME, "Note (facoltative):", parent=self) or ""
         path = filedialog.asksaveasfilename(title="Esporta report", defaultextension=".html",
@@ -1176,7 +1177,7 @@ class App(_BaseTk):
             return
         ver = verify_original(self.info)
         html = build_report(self.info, self.original, out, self.pipeline, self.registry, operator, notes,
-                            verification=ver)
+                            verification=ver, results=results)
         Path(path).write_text(html, encoding="utf-8")
         if ver["status"] != "ok":
             messagebox.showwarning(APP_NAME, "Report salvato, ma la verifica di integrità dell'originale "

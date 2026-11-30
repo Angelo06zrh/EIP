@@ -14,9 +14,10 @@ polygon: almeno 3 vertici.
 
 Il filtro viene eseguito solo sul riquadro che contiene l'area (più un
 margine, così i filtri di vicinato hanno contesto) e il risultato viene
-fuso con l'immagine tramite la maschera. Di conseguenza i filtri "statistici"
-(stretching, equalizzazione…) calcolano le statistiche sull'area scelta:
-è proprio ciò che serve per migliorare un dettaglio locale.
+fuso con l'immagine tramite la maschera. I filtri "statistici" (stretching,
+equalizzazione…) ricevono anche la maschera dell'area (Filter.area_stats) e
+calcolano le statistiche SOLO sui suoi pixel, mai sul margine: è proprio ciò
+che serve per migliorare un dettaglio locale. Il bordo sfumato non conta.
 """
 from __future__ import annotations
 
@@ -90,11 +91,15 @@ def apply_in_region(flt, img: np.ndarray, params: dict, region: dict) -> np.ndar
     ys, xs = np.nonzero(mask > 1e-3)
     if len(xs) == 0:
         return img
-    margin = int(max(32, region["feather"] * 2))
+    margin = 0 if flt.area_stats == "box" else int(max(32, region["feather"] * 2))
     x0, x1 = max(xs.min() - margin, 0), min(xs.max() + margin + 1, w)
     y0, y1 = max(ys.min() - margin, 0), min(ys.max() + margin + 1, h)
     crop = img[y0:y1, x0:x1]
-    out = flt.run(crop, params)
+    area = None
+    if flt.area_stats == "mask":
+        sharp = make_mask(h, w, {**region, "feather": 0.0})[y0:y1, x0:x1] >= 0.5
+        area = sharp if sharp.any() else mask[y0:y1, x0:x1] > 1e-3
+    out = flt.run(crop, params, area=area)
     if out.shape != crop.shape:
         raise ValueError("questo filtro cambia le dimensioni dell'immagine: "
                          "non può essere limitato a un'area")

@@ -205,6 +205,8 @@ class Sobel(Filter):
     id = "sobel"
     name = "Bordi (Sobel)"
     category = "6. Bordi"
+    version = "1.1"                 # 1.1: su un'area, massimo calcolato solo sull'area
+    area_stats = "mask"
     description = "Modulo del gradiente di Sobel sulla luminanza."
     info = """Come funziona: stima le derivate orizzontale e verticale della luminanza con i kernel di Sobel e ne mostra il modulo: chiaro dove l'intensità cambia rapidamente.
 
@@ -216,12 +218,12 @@ Attenzione: è un'immagine di analisi, non un miglioramento dell'immagine."""
         Param.float("gain", "Guadagno", 0.1, 10.0, 1.0, step=0.1),
     ]
 
-    def apply(self, img, ksize, gain):
+    def apply(self, img, ksize, gain, area=None):
         y = luminance(img)
         gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=_odd(ksize))
         gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=_odd(ksize))
         mag = np.sqrt(gx ** 2 + gy ** 2)
-        return mag * gain / (mag.max() + 1e-6)
+        return mag * gain / ((mag if area is None else mag[area]).max() + 1e-6)
 
 
 class Canny(Filter):

@@ -55,15 +55,15 @@ def cli_apply(project, inp, out, report):
     if src and src.get("sha256") != info["sha256"]:
         print("ATTENZIONE: l'immagine non corrisponde a quella del progetto (SHA-256 diverso)",
               file=sys.stderr)
-    res = pipe.process(img)
-    for i, r in enumerate(pipe.last_results, 1):
+    res, results = pipe.process_with_results(img)
+    for i, r in enumerate(results, 1):
         print(f"  passo {i}: {r.step.filter_id:22s} {r.seconds * 1000:7.1f} ms"
               + (f"  ERRORE: {r.error}" if r.error else ""))
     save_image(res, out, bits16=out.lower().endswith((".tif", ".tiff")))
     print(f"Input  {inp}\n  sha256 {info['sha256']}\nOutput {out}\n  sha256 {sha256_file(out)}")
     if report:
         ver = verify_original(info)
-        Path(report).write_text(build_report(info, img, res, pipe, reg, verification=ver), encoding="utf-8")
+        Path(report).write_text(build_report(info, img, res, pipe, reg, verification=ver, results=results), encoding="utf-8")
         print(f"Report {report}")
         print("Integrità dell'originale: " + ("verificata (SHA-256 invariato)" if ver["status"] == "ok"
                                               else f"NON verificata ({ver['status']})"))
