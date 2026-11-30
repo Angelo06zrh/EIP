@@ -138,6 +138,27 @@ class TestStatisticheSullArea(unittest.TestCase):
                         ref = core if ref is None else ref
                         np.testing.assert_allclose(core, ref, atol=1e-5)
 
+    def test_sobel_surroundings_do_not_matter(self):
+        """Il gradiente sul bordo legge i pixel esterni, ma non deve cambiare la normalizzazione."""
+        for shape in ("rect", "ellipse", "polygon"):
+            for ksize in (1, 3, 5, 7):
+                with self.subTest(shape=shape, ksize=ksize):
+                    ref = None
+                    for border in (0.0, 0.5, 1.0):
+                        _, out = self.run_on("sobel", {"ksize": ksize}, border, self.region(shape))
+                        core = out[50:56, 66:74]
+                        ref = core if ref is None else ref
+                        np.testing.assert_allclose(core, ref, atol=1e-5)
+                    self.assertGreater(ref.max(), 0)
+
+    def test_sobel_image_sides_count(self):
+        """Un'area che copre tutta l'immagine dà lo stesso risultato di nessuna area."""
+        img = np.zeros((40, 50, 3), np.float32)
+        img[20:] = np.linspace(1.0, 0.0, 50, dtype=np.float32)[None, :, None]   # massimo sul lato sinistro
+        p = Pipeline(self.reg)
+        p.add("sobel").region = {"shape": "rect", "points": [[0, 0], [1, 1]], "feather": 0, "invert": False}
+        np.testing.assert_allclose(p.process(img), self.reg.get("sobel").run(img, {}), atol=1e-6)
+
     def test_clahe_rectangle(self):
         a = self.run_on("clahe", {}, 0.0, self.region())[1][40:80, 50:90]
         b = self.run_on("clahe", {}, 1.0, self.region())[1][40:80, 50:90]
@@ -164,7 +185,7 @@ class TestStatisticheSullArea(unittest.TestCase):
         np.testing.assert_allclose(outs[0][:20], outs[1][:20], atol=1e-5)
 
     def test_feather_and_tiny_areas(self):
-        for fid, params in self.CASES + [("clahe", {})]:
+        for fid, params in self.CASES + [("clahe", {}), ("sobel", {"ksize": 7})]:
             for pts in ([(60, 50), (60, 50)], [(0, 0), (2, 1)], [(50, 40), (89, 79)]):
                 for feather in (0, 10):
                     with self.subTest(fid=fid, pts=pts, feather=feather):

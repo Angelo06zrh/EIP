@@ -205,7 +205,8 @@ class Sobel(Filter):
     id = "sobel"
     name = "Bordi (Sobel)"
     category = "6. Bordi"
-    version = "1.1"                 # 1.1: su un'area, massimo calcolato solo sull'area
+    version = "1.2"                 # 1.1: su un'area, massimo calcolato solo sull'area
+                                    # 1.2: esclusi i pixel il cui kernel esce dall'area
     area_stats = "mask"
     description = "Modulo del gradiente di Sobel sulla luminanza."
     info = """Come funziona: stima le derivate orizzontale e verticale della luminanza con i kernel di Sobel e ne mostra il modulo: chiaro dove l'intensità cambia rapidamente.
@@ -220,9 +221,17 @@ Attenzione: è un'immagine di analisi, non un miglioramento dell'immagine."""
 
     def apply(self, img, ksize, gain, area=None):
         y = luminance(img)
-        gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=_odd(ksize))
-        gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=_odd(ksize))
+        k = _odd(ksize)
+        gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=k)
+        gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=k)
         mag = np.sqrt(gx ** 2 + gy ** 2)
+        if area is not None:
+            # sul bordo dell'area il kernel legge i pixel esterni: non contano per il massimo
+            # (i lati dell'immagine non sono un bordo dell'area)
+            side = max(k, 3)
+            inner = cv2.erode(area.astype(np.uint8), np.ones((side, side), np.uint8)) > 0
+            if inner.any():             # area più piccola del kernel: si usa tutta
+                area = inner
         return mag * gain / ((mag if area is None else mag[area]).max() + 1e-6)
 
 
