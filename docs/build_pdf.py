@@ -845,12 +845,13 @@ story += [h1("10. Sezione Video"),
           h2("10.4 Riduzione dei blocchi"),
           P("JPEG, MJPEG e MPEG comprimono a blocchi di 8×8 pixel (H.264/H.265 anche 4×4); con una "
             "compressione forte la luminosità salta ai confini e compare una griglia di quadretti. Il filtro "
-            "agisce <b>solo sulle linee della griglia</b>: dove il salto è sotto la soglia e i due lati sono "
+            "agisce <b>solo sulle linee della griglia</b>: dove il salto è sotto la soglia (predefinita 0,08) e i due lati sono "
             "piatti lo sostituisce con una rampa di n pixel per lato (al massimo metà blocco), prima sui "
             "confini verticali e poi su quelli orizzontali. Un salto grande è un bordo vero e resta intatto."),
-          *B(["<b>Posizione della griglia</b>: automatica (tra le possibili fasi si sceglie quella con la "
+          *B(["<b>Griglia</b>: blocchi da 4, 8 o 16 px; posizione automatica (tra le possibili fasi si sceglie quella con la "
               "differenza media più alta fra colonne, o righe, vicine) oppure manuale; «Mostra le correzioni» "
-              "segna in blu la griglia e in rosso i pixel modificati.",
+              "segna in blu la griglia e in rosso i pixel modificati. L'effetto si vede bene con uno zoom del "
+              "300–400%.",
               "<b>Uso</b>: come primo passo e solo sull'intera immagine, perché ritagli e ridimensionamenti "
               "spostano la griglia.",
               "<b>Limiti</b>: nasconde i quadretti ma non recupera i dettagli persi, e cancella le tracce utili "
@@ -860,15 +861,16 @@ story += [h1("10. Sezione Video"),
             "oggetti, che contiene i dettagli. La luce si stima con una sfocatura gaussiana e si toglie nel "
             "dominio dei logaritmi:"),
           code("R = media su σ di [ log(I + ε) - log(Gσ * I + ε) ]      σ = S/12, S/3, S      ε = 1/255"),
-          *B(["<b>Scale</b>: tre nella versione multiscala (S è il parametro «Scala»), una sola (S) nella "
+          *B(["<b>Uso</b>: riprese notturne con lampioni, controluce, interni con una finestra; si può limitare a un'area.",
+              "<b>Scale</b>: tre nella versione multiscala (S è il parametro «Scala»), una sola (S) nella "
               "versione a scala singola; le sfocature grandi sono calcolate su una copia ridotta.",
               "<b>Normalizzazione</b>: fissa, <font name='Mono'>0,5 + 0,25·c·R</font> con c = contrasto, stabile da un "
               "fotogramma all'altro; oppure con i percentili dell'immagine, che in un video fanno sfarfallare "
               "la luminosità.",
               "<b>Colore</b>: sulla sola luminanza conserva le proporzioni fra R, G e B (nelle zone quasi nere "
               "i colori tendono al grigio); su ogni canale corregge anche una luce colorata.",
-              "<b>Limiti</b>: cambia i rapporti di luminosità fra le zone, amplifica rumore e blocchi nelle zone "
-              "buie e può creare aloni vicino ai bordi molto contrastati."]),
+              "<b>Limiti</b>: cambia i rapporti di luminosità fra le zone (non va usato per valutare colori od ombre), "
+              "nelle zone buie amplifica rumore e blocchi, che conviene ridurre prima, e può creare aloni vicino ai bordi molto contrastati."]),
           PageBreak()]
 
 # ---------------------------------------------------------------- 11 test
