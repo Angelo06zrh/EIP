@@ -121,8 +121,7 @@ Seconda scheda della finestra. Il video è aperto in **sola lettura** e non vien
   con il risultato della catena.
 * **Filtri video**: catena propria, applicata a ogni fotogramma, con anteprima sul fotogramma corrente.
   Compaiono i filtri la cui categoria contiene «Video» (deinterlacciamento, riduzione dei blocchi,
-  Retinex); con *Mostra tutti i
-  filtri* si può usare qualunque filtro. I passi si riordinano (▲ / ▼), si attivano o disattivano
+  Retinex); con *Mostra tutti i filtri* si può usare qualunque filtro. I passi si riordinano (▲ / ▼), si attivano o disattivano
   (*On/Off*) e si tolgono (*Rimuovi* o Canc); *ℹ Descrizione del filtro* spiega il filtro selezionato.
 * **Salva fotogramma**: PNG o TIFF (solo formati senza perdita), originale o con i filtri video, e
   accanto il file `<nome>.provenienza.json` (video e suo SHA-256, numero e istante del fotogramma,
@@ -183,8 +182,7 @@ versione multiscala (MSR) usa tre sfocature, da *Scala*/12 a *Scala*.
 
 * Utile per riprese notturne con lampioni o fari, controluce, interni con una finestra.
 * *Applica a*: **Luminanza** conserva le proporzioni fra i colori (nelle zone quasi nere tendono al
-  grigio); **Ogni canale** corregge anche una luce
-  colorata (es. lampioni al sodio), ma cambia i colori.
+  grigio); **Ogni canale** corregge anche una luce colorata (es. lampioni al sodio), ma cambia i colori.
 * *Normalizzazione*: **Fissa** (predefinita) usa sempre la stessa scala ed è stabile in un video
   esportato; **Percentili** dà più contrasto su una singola immagine, ma nei video fa sfarfallare la
   luminosità perché ogni fotogramma ha una scala diversa.

@@ -66,8 +66,8 @@ S = {
     "note": ParagraphStyle("note", fontName="UI", fontSize=9.3, leading=13, textColor=WARN,
                            backColor=colors.HexColor("#fff6e5"), borderPadding=6, leftIndent=6,
                            rightIndent=6, spaceBefore=4, spaceAfter=8),
-    "toc1": ParagraphStyle("toc1", fontName="UI-B", fontSize=10.5, leading=13.5, leftIndent=0),
-    "toc2": ParagraphStyle("toc2", fontName="UI", fontSize=9.5, leading=11.5, leftIndent=16),
+    "toc1": ParagraphStyle("toc1", fontName="UI-B", fontSize=10.5, leading=12.5, leftIndent=0),
+    "toc2": ParagraphStyle("toc2", fontName="UI", fontSize=9.5, leading=11, leftIndent=16),
 }
 
 
@@ -147,7 +147,7 @@ def diagram_architecture():
     box(d, 12.8 * cm, 2.9 * cm, 4.0 * cm, 1.9 * cm, "imageio.py · stego.py\nvideo.py · I/O, hash,\nreport, steganografia", bold=True)
     box(d, 0.2 * cm, 0.2 * cm, 8.1 * cm, 1.8 * cm, "filters/  (filtri integrati)\nregolazioni · istogramma · spaziali · geometria",
         fill=colors.HexColor("#f2f7ee"), stroke=colors.HexColor("#4f7a28"), bold=True)
-    box(d, 8.6 * cm, 0.2 * cm, 8.2 * cm, 1.8 * cm, "plugins/  (filtri esterni)\nela · spettro_fft · deinterlacciamento",
+    box(d, 8.6 * cm, 0.2 * cm, 8.2 * cm, 1.8 * cm, "plugins/  (filtri esterni)\nela · spettro_fft · deinterlacciamento\nriduzione_blocchi · retinex",
         fill=colors.HexColor("#fdf3e7"), stroke=colors.HexColor("#b06d1b"), bold=True)
     d.add(String(0.3 * cm, 5.05 * cm, "core/ — logica senza interfaccia (testabile)", fontName="UI-I",
                  fontSize=8, fillColor=colors.grey))
@@ -417,11 +417,11 @@ class Threshold(Filter):
           h2("3.2 Campi facoltativi"),
           *B(["<b>info</b>: descrizione estesa, mostrata dal pulsante «Descrizione» (o con il tasto "
               "destro sul filtro) divisa nelle sezioni «Come funziona», «Quando usarlo», «Attenzione»;",
-              "<b>whole_image</b>: il filtro agisce solo sull'intera immagine (filtri geometrici); "
+              "<b>whole_image</b>: il filtro agisce solo sull'intera immagine (filtri geometrici, deinterlacciamento, riduzione dei blocchi); "
               "l'interfaccia disattiva gli strumenti di selezione dell'area;",
               "<b>point_params</b>: coppie di parametri (x%, y%) che rappresentano punti; l'interfaccia "
               "offre il pulsante «Scegli i punti sull'immagine» (trasformazione proiettiva, notch sullo "
-              "spettro); con <i>points_count_param</i> il numero di punti è libero;",
+              "spettro); con <i>points_count_param</i> il numero di punti può variare fino al massimo previsto dal filtro;",
               "<b>area_stats</b>: come limitare le statistiche all'area scelta: "
               "<font name='Mono'>\"mask\"</font> = apply riceve anche <font name='Mono'>area</font> "
               "(maschera booleana, o None per l'intera immagine); <font name='Mono'>\"box\"</font> = il "
@@ -519,7 +519,7 @@ story += [h1("5. Filtri implementati"),
               "differenza amplificata (indizio di manipolazione, non prova);",
               "<b>Rifletti / Ridimensiona / Ritaglio</b>: specchiano l'immagine in orizzontale o verticale, "
               "ne cambiano le dimensioni in pixel (in riduzione con la media per area, per evitare "
-              "aliasing) e tengono solo il rettangolo indicato dai margini in percentuale."]),
+              "aliasing) e eliminano da ogni lato la percentuale indicata."]),
           h2("5.4 Dominio della frequenza (trasformata di Fourier)"),
           P("La trasformata di Fourier 2D scompone l'immagine in onde di luminosità di diversa frequenza e "
             "direzione. Lo spettro è mostrato <i>centrato</i>: la frequenza zero (luminosità media) al centro, "
@@ -570,7 +570,7 @@ story += [h1("6. Integrità, ripetibilità e report"),
               "cursore entro un secondo formano un unico passo; la storia conserva fino a 200 passi.",
               "<b>Descrizioni</b>: pulsante «Descrizione» o tasto destro su un filtro (libreria o catena).",
               "<b>Lavoro non salvato</b>: prima di aprire un'altra immagine o un progetto, o di chiudere, EIP "
-              "chiede se salvare la catena modificata (anche nel laboratorio di steganografia).",
+              "chiede se salvare la catena modificata; nel laboratorio, l'immagine con il messaggio nascosto.",
               "<b>Trascinamento</b> di immagini e progetti; le scorciatoie da tastiera vengono ignorate "
               "mentre si scrive in un campo o quando è attivo il laboratorio.",
               "<b>Multipiattaforma</b>: le differenze tra Windows, macOS e Linux (Ctrl/Cmd, rotella, tasto "
@@ -808,7 +808,7 @@ story += [h1("10. Sezione Video"),
             "non è valida viene ricavata dagli istanti dei fotogrammi."),
           h2("10.1 Fotogramma esatto"),
           P("Con MPEG-2 e H.264 il salto diretto di OpenCV a un fotogramma può fermarsi su un fotogramma "
-            "vicino (si posiziona sul fotogramma chiave). Per questo i fotogrammi vengono sempre "
+            "vicino. Per questo i fotogrammi vengono sempre "
             "<b>decodificati in sequenza</b>, con una cache: il numero mostrato è esatto. Andare avanti è "
             "veloce; tornare indietro oltre la cache rilegge il video dall'inizio."),
           h2("10.2 Filtri video, fotogrammi e provenienza"),
@@ -842,6 +842,33 @@ story += [h1("10. Sezione Video"),
           P("Il deinterlacciamento va messo come <b>primo passo</b> e lavora solo sull'intera immagine: in "
             "un'area che inizia su una riga dispari le righe pari e dispari si scambierebbero. Conviene "
             "provare entrambi i semiquadri, che mostrano il soggetto in due istanti diversi."),
+          h2("10.4 Riduzione dei blocchi"),
+          P("JPEG, MJPEG e MPEG comprimono a blocchi di 8×8 pixel (H.264/H.265 anche 4×4); con una "
+            "compressione forte la luminosità salta ai confini e compare una griglia di quadretti. Il filtro "
+            "agisce <b>solo sulle linee della griglia</b>: dove il salto è sotto la soglia e i due lati sono "
+            "piatti lo sostituisce con una rampa di n pixel per lato (al massimo metà blocco), prima sui "
+            "confini verticali e poi su quelli orizzontali. Un salto grande è un bordo vero e resta intatto."),
+          *B(["<b>Posizione della griglia</b>: automatica (tra le possibili fasi si sceglie quella con la "
+              "differenza media più alta fra colonne, o righe, vicine) oppure manuale; «Mostra le correzioni» "
+              "segna in blu la griglia e in rosso i pixel modificati.",
+              "<b>Uso</b>: come primo passo e solo sull'intera immagine, perché ritagli e ridimensionamenti "
+              "spostano la griglia.",
+              "<b>Limiti</b>: nasconde i quadretti ma non recupera i dettagli persi, e cancella le tracce utili "
+              "all'analisi della doppia compressione JPEG."]),
+          h2("10.5 Retinex"),
+          P("Un'immagine si può vedere come prodotto fra la luce, che varia lentamente, e la riflettanza degli "
+            "oggetti, che contiene i dettagli. La luce si stima con una sfocatura gaussiana e si toglie nel "
+            "dominio dei logaritmi:"),
+          code("R = media su σ di [ log(I + ε) - log(Gσ * I + ε) ]      σ = S/12, S/3, S      ε = 1/255"),
+          *B(["<b>Scale</b>: tre nella versione multiscala (S è il parametro «Scala»), una sola (S) nella "
+              "versione a scala singola; le sfocature grandi sono calcolate su una copia ridotta.",
+              "<b>Normalizzazione</b>: fissa, <font name='Mono'>0,5 + 0,25·c·R</font> con c = contrasto, stabile da un "
+              "fotogramma all'altro; oppure con i percentili dell'immagine, che in un video fanno sfarfallare "
+              "la luminosità.",
+              "<b>Colore</b>: sulla sola luminanza conserva le proporzioni fra R, G e B (nelle zone quasi nere "
+              "i colori tendono al grigio); su ogni canale corregge anche una luce colorata.",
+              "<b>Limiti</b>: cambia i rapporti di luminosità fra le zone, amplifica rumore e blocchi nelle zone "
+              "buie e può creare aloni vicino ai bordi molto contrastati."]),
           PageBreak()]
 
 # ---------------------------------------------------------------- 11 test
@@ -876,7 +903,7 @@ tdesc = {
     "test_profiles_and_band": "Profili ideale/gaussiano/Butterworth; banda nulla = immagine invariata",
     "test_manual_notch": "Un clic sul picco elimina il disturbo e il simmetrico, il contenuto resta",
     "test_auto_notch_still_works": "Il notch automatico trova e rimuove il picco",
-    "test_whole_image_filters": "Filtri geometrici solo sull'intera immagine; area dei vecchi progetti ignorata",
+    "test_whole_image_filters": "Filtri geometrici, deinterlacciamento e blocchi solo sull'intera immagine; area ignorata",
     "test_flip_resize_crop_do_what_they_say": "Rifletti, ridimensiona e ritaglio producono il risultato atteso",
     "test_cache_and_disable": "Cache e passi disattivati",
     "test_region_limits_effect": "L'area limita l'effetto; inversione; ellisse/poligono; salvataggio",
@@ -895,8 +922,8 @@ tdesc = {
     "test_failing_filter_or_cancel_leaves_no_file": "Filtro in errore o annullamento: nessun file parziale",
     "test_saved_frame_carries_provenance_into_report": "Il fotogramma salvato porta la provenienza nel report",
     "test_filtered_frame_and_tampering": "Fotogramma modificato dopo il salvataggio: provenienza non verificabile",
-    "test_frame_formats_and_protection": "Fotogrammi solo in PNG/TIFF; nessuna sovrascrittura del video",
-    "test_loaded_and_whole_image": "Il deinterlacciamento si carica e agisce solo sull'intera immagine",
+    "test_frame_formats_and_protection": "Fotogramma in JPG rifiutato; rifiutato anche il salvataggio sopra un file protetto",
+    "test_loaded_and_whole_image": "Deinterlacciamento e riduzione dei blocchi: caricati, solo intera immagine",
     "test_interpolation_keeps_one_field": "L'interpolazione conserva il semiquadro scelto e ricostruisce l'altro",
     "test_odd_field": "Funziona anche mantenendo il semiquadro dispari",
     "test_adaptive_touches_only_the_comb": "Il metodo adattivo corregge solo le zone a pettine",
@@ -904,7 +931,23 @@ tdesc = {
     "test_mask_view": "Vista delle zone corrette",
     "test_blend": "Fusione 1-2-1 dei semiquadri",
     "test_extract_field": "Estrazione del semiquadro: righe originali, metà altezza",
-    "test_tiny_images": "Immagini di una o due righe gestite",
+    "test_tiny_images": "Immagini minuscole gestite (deinterlacciamento, blocchi)",
+    "test_reduces_block_steps": "La griglia si attenua; il centro dei blocchi resta originale",
+    "test_flat_image_unchanged": "Un'immagine uniforme resta invariata",
+    "test_real_edge_kept": "Un bordo netto sulla griglia non viene toccato",
+    "test_textured_side_kept": "Un lato con dettagli non viene toccato",
+    "test_automatic_grid_follows_shift": "La griglia spostata viene trovata da sola; con quella sbagliata i confini non si correggono",
+    "test_real_jpeg": "Su un JPEG a qualità 10 i salti calano e l'errore non aumenta",
+    "test_strength_zero_and_block_sizes": "Intensità 0 = invariata; tutte le dimensioni di blocco",
+    "test_show_corrections": "Vista delle correzioni: confini in rosso, interno grigio",
+    "test_loaded": "Retinex si carica senza errori e si può limitare a un'area",
+    "test_evens_out_the_light": "Retinex uniforma la luce e raddoppia almeno il contrasto locale nelle zone buie",
+    "test_luminance_mode_keeps_hue": "In una zona illuminata la tinta si conserva",
+    "test_amount_zero_is_identity": "Intensità 0 = immagine invariata",
+    "test_fixed_norm_ignores_far_pixels": "Con la scala fissa un dettaglio lontano non cambia il resto; con i percentili sì",
+    "test_uniform_and_black_images": "Immagini uniformi e nere: risultato uniforme, nessun valore non valido",
+    "test_large_scale_on_small_image": "Scala molto più grande dell'immagine",
+    "test_area_and_video_chain": "Area ignorata per i blocchi e mantenuta per Retinex, nella stessa catena",
     "test_project_area_is_ignored": "Area in un progetto ignorata per il deinterlacciamento",
     "test_success_and_disabled": "Passi applicati e disattivati distinti nel report",
     "test_failed_step": "Un filtro in errore risulta «NON APPLICATO», con il motivo",
