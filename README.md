@@ -54,7 +54,7 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 | Bordi | Sobel, Canny |
 | Geometria | Traslazione (anche sub-pixel), Rotazione, Rifletti, Ridimensiona, Ritaglio, **Trasformazione proiettiva** (4 punti cliccati sull'immagine, proporzioni automatiche o da misure reali, uscita solo area o immagine intera) |
 | Analisi *(plug-in)* | Error Level Analysis |
-| Video *(plug-in)* | Deinterlacciamento dei fotogrammi: interpolazione, adattivo (corregge solo dove c'è il pettine, con mappa delle zone corrette), fusione dei semiquadri, estrazione del semiquadro (solo pixel originali, metà altezza) |
+| Video *(plug-in)* | Deinterlacciamento dei fotogrammi: interpolazione, adattivo (corregge solo dove c'è il pettine, con mappa delle zone corrette), fusione dei semiquadri, estrazione del semiquadro (solo pixel originali, metà altezza); **Riduzione dei blocchi** di compressione (griglia 4/8/16 px trovata da sola o impostata a mano, con mappa delle correzioni); **Retinex** multiscala per scene buie o con luce non uniforme |
 | Frequenza (Fourier) *(plug-in)* | Spettro FFT (modulo log o fase, finestra di Hann), Filtro in frequenza (passa-basso / passa-alto / passa-banda / elimina-banda; profilo ideale, gaussiano o Butterworth; vista della funzione di trasferimento), Notch manuale (si cliccano i picchi sullo spettro), Notch automatico |
 
 ## Scrivere un plug-in
@@ -120,7 +120,8 @@ Seconda scheda della finestra. Il video è aperto in **sola lettura** e non vien
   *Mostra originale (senza filtri)* fa vedere il fotogramma così com'è nel file, per confrontarlo
   con il risultato della catena.
 * **Filtri video**: catena propria, applicata a ogni fotogramma, con anteprima sul fotogramma corrente.
-  Compaiono i filtri la cui categoria contiene «Video» (es. il deinterlacciamento); con *Mostra tutti i
+  Compaiono i filtri la cui categoria contiene «Video» (deinterlacciamento, riduzione dei blocchi,
+  Retinex); con *Mostra tutti i
   filtri* si può usare qualunque filtro. I passi si riordinano (▲ / ▼), si attivano o disattivano
   (*On/Off*) e si tolgono (*Rimuovi* o Canc); *ℹ Descrizione del filtro* spiega il filtro selezionato.
 * **Salva fotogramma**: PNG o TIFF (solo formati senza perdita), originale o con i filtri video, e
@@ -157,6 +158,40 @@ NTSC): le righe pari e quelle dispari. Se il soggetto si muove i bordi appaiono 
 * L'interpolazione inventa metà delle righe; il metodo adattivo può scambiare per pettine righe sottili
   orizzontali vere. Se il video è stato ridimensionato o ricompresso dopo la ripresa le righe dei due
   semiquadri possono essere già mescolate e il filtro funziona male.
+
+### Riduzione dei blocchi (plug-in `plugins/riduzione_blocchi.py`)
+
+JPEG, MJPEG, MPEG-1/2/4 comprimono a blocchi di 8×8 pixel (H.264/H.265 anche 4×4): con una
+compressione forte ai confini dei blocchi la luminosità salta e si vede una griglia di quadretti.
+
+* Il filtro guarda **solo le linee della griglia**: dove entrambi i lati sono piatti e il salto è sotto la
+  *Soglia dei bordi veri*, lo sostituisce con una rampa di pochi pixel per lato (prima i confini
+  verticali, poi quelli orizzontali, come H.264). Bordi netti e zone con dettagli restano intatti.
+* La griglia si trova da sola (la fase con i salti medi più forti) o si sposta a mano. Con *Mostra le
+  correzioni* i pixel modificati sono rossi e la griglia usata blu: se il blu non cade sui quadretti,
+  la griglia è sbagliata.
+* Va messo come **primo passo** e lavora sempre sull'intera immagine (un ritaglio sposterebbe la
+  griglia); prima di aumentare la nitidezza, che renderebbe i quadretti più evidenti.
+* Nasconde i quadretti ma **non recupera** i dettagli persi dentro i blocchi. Cancella le tracce della
+  griglia, quindi non va usato prima di un'analisi della doppia compressione JPEG.
+
+### Retinex (plug-in `plugins/retinex.py`)
+
+Un'immagine è il prodotto fra la luce che illumina la scena (cambia lentamente) e gli oggetti (i
+dettagli). Retinex stima la luce con una forte sfocatura e la toglie nel dominio dei logaritmi; la
+versione multiscala (MSR) usa tre sfocature, da *Scala*/12 a *Scala*.
+
+* Utile per riprese notturne con lampioni o fari, controluce, interni con una finestra.
+* *Applica a*: **Luminanza** conserva le proporzioni fra i colori (nelle zone quasi nere tendono al
+  grigio); **Ogni canale** corregge anche una luce
+  colorata (es. lampioni al sodio), ma cambia i colori.
+* *Normalizzazione*: **Fissa** (predefinita) usa sempre la stessa scala ed è stabile in un video
+  esportato; **Percentili** dà più contrasto su una singola immagine, ma nei video fa sfarfallare la
+  luminosità perché ogni fotogramma ha una scala diversa.
+* Cambia volutamente i rapporti di luminosità fra le zone (non usarlo per valutare colori, ombre o
+  l'ora del giorno) e nelle zone quasi nere amplifica rumore e blocchi: conviene ridurli prima.
+* Si può limitare a un'area: la luce viene stimata solo dentro il riquadro dell'area (con ellissi e
+  poligoni entrano anche gli angoli del riquadro, come per CLAHE).
 
 **Video di prova.** Le prove sono state fatte con due file pubblici di FFmpeg
 (<https://samples.ffmpeg.org/>), che **non sono nel repository** perché vi compaiono persone:
@@ -239,8 +274,8 @@ tests/               test automatici:  python -m unittest discover tests
 * Video: i filtri lavorano su un fotogramma alla volta (niente media o stabilizzazione fra fotogrammi,
   niente separazione dei semiquadri in fotogrammi distinti); l'audio non viene esportato.
 * Misure su un piano (lunghezze reali) a partire dalla trasformazione proiettiva.
-* I filtri geometrici (traslazione, rotazione, rifletti, ridimensiona, ritaglio, prospettiva) e il
-  deinterlacciamento agiscono sempre sull'intera immagine: per loro il riquadro *Area di applicazione*
+* I filtri geometrici (traslazione, rotazione, rifletti, ridimensiona, ritaglio, prospettiva), il
+  deinterlacciamento e la riduzione dei blocchi agiscono sempre sull'intera immagine: per loro il riquadro *Area di applicazione*
   è disattivato.
 * I parametri del deblur vanno stimati a mano (si potrebbe stimarli dallo spettro FFT).
 * Esportazione a 8 bit (PNG/JPEG/BMP) o 16 bit (TIFF); l'elaborazione interna è in float32.
