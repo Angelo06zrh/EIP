@@ -182,14 +182,16 @@ dettagli). Retinex stima la luce con una forte sfocatura e la toglie nel dominio
 versione multiscala (MSR) usa tre sfocature, da *Scala*/12 a *Scala*.
 
 * Utile per riprese notturne con lampioni o fari, controluce, interni con una finestra.
-* *Applica a*: **Luminanza** lascia invariati tinta e saturazione; **Ogni canale** corregge anche una luce
+* *Applica a*: **Luminanza** conserva le proporzioni fra i colori (nelle zone quasi nere tendono al
+  grigio); **Ogni canale** corregge anche una luce
   colorata (es. lampioni al sodio), ma cambia i colori.
 * *Normalizzazione*: **Fissa** (predefinita) usa sempre la stessa scala ed è stabile in un video
   esportato; **Percentili** dà più contrasto su una singola immagine, ma nei video fa sfarfallare la
   luminosità perché ogni fotogramma ha una scala diversa.
 * Cambia volutamente i rapporti di luminosità fra le zone (non usarlo per valutare colori, ombre o
   l'ora del giorno) e nelle zone quasi nere amplifica rumore e blocchi: conviene ridurli prima.
-* Si può limitare a un'area: la luce viene stimata solo dentro l'area.
+* Si può limitare a un'area: la luce viene stimata solo dentro il riquadro dell'area (con ellissi e
+  poligoni entrano anche gli angoli del riquadro, come per CLAHE).
 
 **Video di prova.** Le prove sono state fatte con due file pubblici di FFmpeg
 (<https://samples.ffmpeg.org/>), che **non sono nel repository** perché vi compaiono persone:

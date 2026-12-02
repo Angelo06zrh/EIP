@@ -66,10 +66,11 @@ class Retinex(Filter):
                    "buie o controluce (Retinex multiscala).")
     info = """Come funziona: un'immagine è il prodotto fra la luce che illumina la scena, che cambia lentamente da una zona all'altra, e gli oggetti, che contengono i dettagli. Retinex stima la luce con una forte sfocatura e la toglie (nel dominio dei logaritmi). La versione multiscala usa tre sfocature, da "Scala" diviso 12 fino a "Scala", per tenere sia i dettagli fini sia un po' di contrasto fra le zone. Il risultato si riporta fra 0 e 1 con i percentili dell'immagine o con una scala fissa.
 
-Quando usarlo: riprese notturne con lampioni o fari, scene controluce, interni con una finestra, fotogrammi in cui una parte è molto più scura dell'altra e un semplice aumento di luminosità brucia le zone chiare. "Luminanza" lascia invariati tinta e saturazione; "Ogni canale" corregge anche una luce colorata (per esempio i lampioni al sodio arancioni), ma cambia i colori. Per esportare un video usare la normalizzazione "Fissa": con i percentili ogni fotogramma ha una scala diversa e la luminosità sfarfalla. Con un'area di applicazione la luce si stima solo dentro l'area.
+Quando usarlo: riprese notturne con lampioni o fari, scene controluce, interni con una finestra, fotogrammi in cui una parte è molto più scura dell'altra e un semplice aumento di luminosità brucia le zone chiare. "Luminanza" conserva le proporzioni fra i colori (nelle zone quasi nere tendono al grigio); "Ogni canale" corregge anche una luce colorata (per esempio i lampioni al sodio arancioni), ma cambia i colori. Per esportare un video usare la normalizzazione "Fissa": con i percentili ogni fotogramma ha una scala diversa e la luminosità sfarfalla. Con un'area di applicazione la luce si stima solo dentro il riquadro dell'area (con ellissi e poligoni entrano anche gli angoli del riquadro).
 
 Attenzione: Retinex cambia volutamente i rapporti di luminosità fra le zone: non usarlo per valutare colori, ombre o l'ora del giorno. Nelle zone quasi nere amplifica molto il rumore e la compressione: conviene ridurre prima il rumore (per esempio Non-Local Means) e la griglia dei blocchi. Vicino ai bordi molto contrastati può comparire un alone; "Scala" più grande lo riduce, "Intensità" più bassa mescola il risultato con l'originale."""
     version = "1.0"
+    area_stats = "box"              # la luce si stima solo dentro il riquadro dell'area
     params = [
         Param.choice("method", "Metodo", METHODS),
         Param.float("scale", "Scala (px)", 5.0, 500.0, 200.0, step=1.0,

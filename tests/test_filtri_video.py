@@ -14,6 +14,7 @@ from core import Pipeline, Registry, luminance  # noqa: E402
 MANUAL = "Manuale"
 FIXED, PERCENT = "Fissa (stabile nei video)", "Percentili (per singola immagine)"
 EACH = "Ogni canale (toglie anche le dominanti di colore)"
+LUM = "Luminanza (colori fedeli)"
 SSR = "Scala singola (SSR)"
 
 
@@ -81,6 +82,16 @@ class TestDeblock(unittest.TestCase):
         img[:, 8:16:2] = 0.7
         out = self.run_f(img)
         np.testing.assert_array_equal(out[:, 12:20], img[:, 12:20])
+
+    def test_textured_side_kept_any_width(self):
+        # anche con 1 pixel per lato il controllo «lati piatti» deve valere
+        img = np.full((32, 48, 3), 0.5, np.float32)
+        img[:, 16:] = 0.53
+        img[:, 8:16:2] = 0.7
+        for width in (1, 2, 3):
+            with self.subTest(width=width):
+                out = self.run_f(img, width=width)
+                np.testing.assert_array_equal(out[:, 12:20], img[:, 12:20])
 
     def test_automatic_grid_follows_shift(self):
         img = blocky(ox=3, oy=5)
@@ -204,6 +215,27 @@ class TestRetinex(unittest.TestCase):
         out = self.run_f(img, scale=500.0)
         self.assertEqual(out.shape, img.shape)
         self.assertTrue(np.isfinite(out).all())
+
+    def test_area_ignores_outside_pixels(self):
+        # con un'area, i pixel fuori dal riquadro non devono influire sul risultato dentro
+        img = self.scene()
+        other = img.copy()
+        other[:, :20] = 0.9
+        other[:, 90:] = 0.05
+        other[:15] = 0.6
+        other[70:] = 0.1
+        region = {"shape": "rect", "points": [[0.25, 0.25], [0.65, 0.65]], "feather": 0.0}
+        for channels in (LUM, EACH):
+            for norm in (FIXED, PERCENT):
+                with self.subTest(channels=channels, norm=norm):
+                    outs = []
+                    for src in (img, other):
+                        p = Pipeline(self.reg)
+                        p.load_dict({"steps": [{"filter": "retinex", "region": region,
+                                                 "params": {"scale": 20.0, "channels": channels,
+                                                            "norm": norm}}]})
+                        outs.append(p.process(src))
+                    np.testing.assert_allclose(outs[0][30:60, 40:80], outs[1][30:60, 40:80], atol=1e-6)
 
     def test_area_and_video_chain(self):
         # Retinex si può limitare a un'area; la riduzione dei blocchi no

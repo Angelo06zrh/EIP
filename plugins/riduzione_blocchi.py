@@ -40,7 +40,8 @@ def grid_phase(lum: np.ndarray, block: int) -> int:
 
 def _boundaries(w: int, block: int, phase: int, n: int) -> np.ndarray:
     cs = np.arange(phase if phase > 0 else block, w, block)
-    return cs[(cs - n >= 0) & (cs + n <= w)]
+    m = max(n, 2)                                         # servono 2 pixel per lato per il controllo
+    return cs[(cs - m >= 0) & (cs + m <= w)]
 
 
 def deblock_columns(img, block, phase, threshold, width, strength):
@@ -57,9 +58,8 @@ def deblock_columns(img, block, phase, threshold, width, strength):
     p0, q0 = lum[:, cs - 1], lum[:, cs]
     step = np.abs(q0 - p0)
     ok = (step > 1e-6) & (step < threshold)
-    if n >= 2:                                            # i due lati devono essere piatti
-        p1, q1 = lum[:, cs - 2], lum[:, cs + 1]
-        ok &= (np.abs(p0 - p1) < threshold / 2) & (np.abs(q1 - q0) < threshold / 2)
+    p1, q1 = lum[:, cs - 2], lum[:, cs + 1]                # i due lati devono essere piatti
+    ok &= (np.abs(p0 - p1) < threshold / 2) & (np.abs(q1 - q0) < threshold / 2)
     delta = (img[:, cs] - img[:, cs - 1]) * (strength * ok)[:, :, None]
     for k in range(n):
         wk = (n - k) / (2.0 * n)                          # rampa: metà salto sul confine, poi a scendere
