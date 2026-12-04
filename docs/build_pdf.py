@@ -861,7 +861,8 @@ story += [h1("10. Sezione Video"),
             "oggetti, che contiene i dettagli. La luce si stima con una sfocatura gaussiana e si toglie nel "
             "dominio dei logaritmi:"),
           code("R = media su σ di [ log(I + ε) - log(Gσ * I + ε) ]      σ = S/12, S/3, S      ε = 1/255"),
-          *B(["<b>Uso</b>: riprese notturne con lampioni, controluce, interni con una finestra; si può limitare a un'area.",
+          *B(["<b>Uso</b>: riprese notturne con lampioni, controluce, interni con una finestra. Si può limitare a un'area: la luce si stima solo dentro il "
+              "riquadro dell'area (con ellissi e poligoni entrano anche gli angoli del riquadro).",
               "<b>Scale</b>: tre nella versione multiscala (S è il parametro «Scala»), una sola (S) nella "
               "versione a scala singola; le sfocature grandi sono calcolate su una copia ridotta.",
               "<b>Normalizzazione</b>: fissa, <font name='Mono'>0,5 + 0,25·c·R</font> con c = contrasto, stabile da un "
@@ -950,6 +951,8 @@ tdesc = {
     "test_uniform_and_black_images": "Immagini uniformi e nere: risultato uniforme, nessun valore non valido",
     "test_large_scale_on_small_image": "Scala molto più grande dell'immagine",
     "test_area_and_video_chain": "Area ignorata per i blocchi e mantenuta per Retinex, nella stessa catena",
+    "test_textured_side_kept_any_width": "Lato con dettagli intatto anche con 1 pixel per lato",
+    "test_area_ignores_outside_pixels": "Retinex su un'area: i pixel fuori dall'area non cambiano il risultato",
     "test_project_area_is_ignored": "Area in un progetto ignorata per il deinterlacciamento",
     "test_success_and_disabled": "Passi applicati e disattivati distinti nel report",
     "test_failed_step": "Un filtro in errore risulta «NON APPLICATO», con il motivo",
