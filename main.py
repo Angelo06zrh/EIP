@@ -101,6 +101,7 @@ def main():
         return 1
     if a.image:
         app.after(100, lambda: app.open_image(a.image))
+    app.after(700, app.maybe_first_tour)      # tour guidato, solo al primo avvio
     app.mainloop()
 
 

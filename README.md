@@ -40,6 +40,7 @@ Report e cartella dei plug-in si aprono con il programma predefinito del sistema
 | **Filtri su un'area** | Ogni passo può essere limitato a un **rettangolo, un'ellisse o un poligono** disegnati sull'immagine, con bordo sfumato e opzione *inverti* (applica fuori dall'area). I filtri statistici (stretching, equalizzazione, gray world, Sobel) calcolano le statistiche solo sui pixel dell'area scelta, senza il bordo sfumato (Sobel esclude anche i pixel il cui kernel esce dall'area); CLAHE, che lavora per zone, usa il riquadro che la contiene (bordo sfumato compreso). L'area è salvata nel progetto e descritta nel report. |
 | **Istogramma** | Sotto l'immagine (tasto **H** per mostrarlo/nasconderlo): luminanza o canali RGB, scala lineare o logaritmica, confronto con l'originale (contorno giallo), limitabile all'area del passo selezionato. Statistiche: min/max, media, deviazione standard, mediana, livelli usati, % di pixel saturati a nero/bianco; passando il mouse si legge il conteggio di ogni livello. |
 | **Annulla / Ripeti** | **Ctrl+Z** / **Ctrl+Y** (anche dal menu *Modifica*): annullano qualsiasi modifica alla catena (aggiunta, rimozione, ordine, attivazione, parametri, aree). Le regolazioni continue di un cursore contano come un solo passo. |
+| **Tour guidato** | Al primo avvio un breve tour evidenzia le parti della finestra (immagine, libreria, catena, parametri, area, salvataggio, Video, laboratorio) e spiega le basi; si chiude con *Salta il tour* o Esc e si può rivedere da **? › Tour guidato**. Il tour non modifica nulla. Il fatto che sia già stato visto è salvato in `impostazioni.json` nella cartella dell'utente (`%APPDATA%\EIP` su Windows, `~/Library/Application Support/EIP` su macOS, `~/.config/EIP` su Linux): cancellando il file il tour ricompare. |
 | **Visualizzazione** | Zoom con la rotella fino a 6400% (interpolazione *nearest* oltre il 100%: si vedono i pixel reali), pan trascinando, valore RGB sotto il cursore, confronto con l'originale tenendo premuto **Spazio**. |
 
 ### Filtri inclusi
@@ -259,7 +260,8 @@ core/region.py       aree di applicazione dei filtri
 core/stego.py        steganografia LSB e steganalisi (senza interfaccia, testato)
 core/video.py        lettura dei video, fotogrammi con provenienza, esportazione (senza interfaccia, testato)
 gui/                 interfaccia Tkinter (app.py, viewer.py, histogram.py, stegolab.py, videolab.py,
-                     paramform.py = controlli dei parametri, sistema.py = differenze Windows/macOS/Linux)
+                     paramform.py = controlli dei parametri, sistema.py = differenze Windows/macOS/Linux,
+                     tour.py = tour guidato, impostazioni.py = impostazioni dell'utente)
 esempi/              immagini di prova
 logo/                logo (SVG, PNG, ICO) e script che lo genera: python logo/genera_logo.py
 filters/             filtri built-in (caricati con lo stesso meccanismo dei plug-in)

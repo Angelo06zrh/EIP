@@ -18,9 +18,11 @@ from core.imageio import (APP_FULLNAME, APP_NAME, APP_VERSION, READ_EXT, Overwri
                           verify_original)
 
 from .histogram import HistogramPanel
+from .impostazioni import FILE_NAME as SETTINGS_FILE, load_settings, save_settings
 from .stegolab import StegoLab
 from .videolab import VideoLab
-from .sistema import CONTEXT_EVENTS, MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, open_path, wheel_step
+from .sistema import (CONTEXT_EVENTS, MOD_LABEL, MONO, SANS, bind_shortcut, bind_wheel, config_dir, open_path,
+                      wheel_step)
 from .viewer import ImageViewer
 
 # Drag & drop dei file: richiede il pacchetto opzionale tkinterdnd2.
@@ -73,6 +75,8 @@ class App(_BaseTk):
         self._saved_chain = self._chain_now      # stato della catena all'ultimo salvataggio/apertura
         self._undo_key = None
         self._undo_t = 0.0
+        self._tour = None                                   # tour guidato in corso
+        self.settings_path = config_dir() / SETTINGS_FILE   # sostituibile (test)
 
         self._build_menu()
         self._build_layout()
@@ -124,6 +128,8 @@ class App(_BaseTk):
         m.add_cascade(label="Plug-in", menu=p)
 
         h = tk.Menu(m, tearoff=False)
+        h.add_command(label="Tour guidato", command=self.start_tour)
+        h.add_separator()
         h.add_command(label="Informazioni", command=lambda: messagebox.showinfo(
             APP_NAME, f"{APP_NAME} – {APP_FULLNAME} {APP_VERSION}\nSoftware minimale di image enhancement "
                       f"per la digital forensics.\n\nFiltri caricati: {len(self.registry.filters)}"))
@@ -200,6 +206,7 @@ class App(_BaseTk):
 
         area = ttk.LabelFrame(right, text="Area di applicazione del passo", padding=4)
         area.pack(fill="x", pady=(8, 0))
+        self.area_box = area
         self.area_label = ttk.Label(area, text="Seleziona un passo", wraplength=290,
                                     foreground="#555", justify="left")
         self.area_label.pack(anchor="w")
@@ -235,6 +242,7 @@ class App(_BaseTk):
         # pannello parametri scorrevole (alcuni filtri hanno molti parametri)
         holder = ttk.Frame(right)
         holder.pack(fill="both", expand=True)
+        self.param_box = holder
         self._pcanvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0)
         psb = ttk.Scrollbar(holder, orient="vertical", command=self._pcanvas.yview)
         self._pcanvas.configure(yscrollcommand=psb.set)
@@ -282,6 +290,30 @@ class App(_BaseTk):
             default = self.bind_class(cls, "<Key-space>")
             self.bind_class(cls, "<Key-space>",
                             lambda e, script=default: self._space_on_widget(e, script))
+
+    # ======================================================== tour guidato
+    def start_tour(self):
+        """Avvia (o riavvia dall'inizio) il tour guidato dell'interfaccia."""
+        from .tour import Tour
+        if self._tour is not None:
+            self._tour.close()
+        self._close_popup()
+        self._tour = Tour(self)
+        self._tour.start()
+
+    def maybe_first_tour(self):
+        """Al primo avvio mostra il tour. Viene segnato come visto subito, così non
+        ricompare anche se il programma viene chiuso a metà. Un problema qui non deve
+        mai impedire di usare il programma."""
+        try:
+            settings = load_settings(self.settings_path)
+            if settings.get("tour_visto"):
+                return
+            settings["tour_visto"] = True
+            save_settings(self.settings_path, settings)
+            self.start_tour()
+        except Exception:
+            pass
 
     # ========================================================== libreria
     def _fill_library(self):

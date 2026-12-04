@@ -69,6 +69,18 @@ def bind_wheel(widget, func, all_widgets: bool = False) -> None:
             widget.bind(seq, func)
 
 
+def config_dir(app_name: str = "EIP") -> Path:
+    """Cartella delle impostazioni dell'utente: %APPDATA%\\EIP su Windows,
+    ~/Library/Application Support/EIP su macOS, $XDG_CONFIG_HOME/EIP (o ~/.config/EIP) su Linux."""
+    if IS_WIN:
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    elif IS_MAC:
+        base = str(Path.home() / "Library" / "Application Support")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / app_name
+
+
 def open_path(path) -> None:
     """Apre un file o una cartella con il programma predefinito del sistema."""
     path = str(Path(path))

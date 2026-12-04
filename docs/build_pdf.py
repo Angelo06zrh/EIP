@@ -139,7 +139,7 @@ def diagram_architecture():
     d = Drawing(17 * cm, 7.2 * cm)
     W = 17 * cm
     box(d, 0.2 * cm, 5.6 * cm, W - 0.4 * cm, 1.3 * cm,
-        "Interfaccia (gui/)\napp.py · viewer.py · histogram.py · stegolab.py · videolab.py", bold=True,
+        "Interfaccia (gui/)\napp.py · viewer.py · histogram.py · stegolab.py · videolab.py · tour.py", bold=True,
         fill=colors.HexColor("#e3ecf7"))
     box(d, 0.2 * cm, 2.9 * cm, 3.9 * cm, 1.9 * cm, "filter_base.py\nFilter, Param, helper", bold=True)
     box(d, 4.4 * cm, 2.9 * cm, 3.9 * cm, 1.9 * cm, "registry.py\ncaricamento dinamico", bold=True)
@@ -362,13 +362,13 @@ story += [h1("2. Architettura"),
                  ["gui/histogram.py", "Pannello istogramma con statistiche e confronto"],
                  ["gui/stegolab.py", "Laboratorio di steganalisi e steganografia"],
                  ["gui/videolab.py", "Sezione Video: navigazione, filtri video, salvataggio, esportazione"],
+                 ["gui/tour.py, impostazioni.py", "Tour guidato del primo avvio; impostazioni dell'utente (JSON)"],
                  ["main.py", "Avvio dell'interfaccia o uso da riga di comando"]], [4.2, 12.8], mono_cols=(0,)),
           h2("2.1 Convenzione sulle immagini"),
           P("Tutti i filtri ricevono e restituiscono un array NumPy <b>float32 di forma (H, W, 3) con "
-            "valori in [0, 1]</b>. Lavorare in virgola mobile evita la perdita di precisione che si avrebbe "
-            "quantizzando a 8 bit dopo ogni passo; la quantizzazione avviene una sola volta, al "
-            "salvataggio (8 bit, oppure 16 bit per il TIFF). Le immagini in scala di grigi vengono "
-            "portate a 3 canali uguali, il canale alfa viene ignorato, i 16 bit vengono normalizzati."),
+            "valori in [0, 1]</b>: niente perdita di precisione tra un passo e l'altro; si quantizza una sola "
+            "volta, al salvataggio (8 bit, o 16 bit per il TIFF). Le immagini in scala di grigi diventano "
+            "3 canali uguali, il canale alfa è ignorato, i 16 bit vengono normalizzati."),
           P("La lettura usa <font name='Mono'>np.fromfile</font> + <font name='Mono'>cv2.imdecode</font> "
             "anziché <font name='Mono'>cv2.imread</font>, che su Windows non gestisce percorsi con "
             "caratteri accentati (ad esempio «Università»). L'orientamento EXIF viene ignorato di proposito: "
@@ -557,7 +557,7 @@ story += [h1("6. Integrità, ripetibilità e report"),
               "hash di ingresso e uscita."]),
           code("python main.py --apply progetto.eip.json -i reperto.png -o elaborata.png --report report.html"),
           h1("7. Interfaccia"),
-          img("screen_enhancement.png", 10.8, "Figura 5 – Sezione di image enhancement: libreria dei filtri, "
+          img("screen_enhancement.png", 10.0, "Figura 5 – Sezione di image enhancement: libreria dei filtri, "
               "catena con un passo limitato a un'area, parametri e istogramma."),
           *B(["<b>Visualizzatore</b>: viene disegnata solo la porzione visibile; oltre il 100% di zoom si usa "
               "l'interpolazione <i>nearest</i> per mostrare i pixel reali senza inventare dettagli; il "
@@ -568,13 +568,14 @@ story += [h1("6. Integrità, ripetibilità e report"),
               "<b>Annulla / Ripeti</b> (Ctrl+Z / Ctrl+Y): ogni modifica alla catena (filtri, ordine, "
               "parametri, aree) è salvata come istantanea JSON; le regolazioni continue dello stesso "
               "cursore entro un secondo formano un unico passo; la storia conserva fino a 200 passi.",
-              "<b>Descrizioni</b>: pulsante «Descrizione» o tasto destro su un filtro (libreria o catena).",
+              "<b>Descrizioni</b>: pulsante «Descrizione» o tasto destro su un filtro (libreria o catena). "
+              "<b>Trascinamento</b> di immagini e progetti; scorciatoie ignorate mentre si scrive in un campo.",
               "<b>Lavoro non salvato</b>: prima di aprire un'altra immagine o un progetto, o di chiudere, EIP "
               "chiede se salvare la catena modificata; nel laboratorio, l'immagine con il messaggio nascosto.",
-              "<b>Trascinamento</b> di immagini e progetti; le scorciatoie da tastiera vengono ignorate "
-              "mentre si scrive in un campo o quando è attivo il laboratorio.",
               "<b>Multipiattaforma</b>: le differenze tra Windows, macOS e Linux (Ctrl/Cmd, rotella, tasto "
-              "destro, font, apertura dei file) sono isolate in <font name='Mono'>gui/sistema.py</font>."]),
+              "destro, font, apertura dei file) sono isolate in <font name='Mono'>gui/sistema.py</font>.",
+              "<b>Tour guidato</b> al primo avvio (otto passi sulle parti della finestra), da rivedere con "
+              "? › Tour guidato; «già visto» è salvato in <font name='Mono'>%APPDATA%\\EIP</font>."]),
           PageBreak()]
 
 # ---------------------------------------------------------------- 8 STEGO
@@ -971,6 +972,19 @@ tdesc = {
     "test_feather_and_tiny_areas": "Aree di un pixel, ai bordi e con sfumatura",
     "test_neighbourhood_filters_keep_context": "I filtri di vicinato vedono ancora i pixel intorno",
     "test_whole_image_result_unchanged": "Stretching sull'intera immagine: risultato invariato",
+    "test_no_target_is_centred": "Tour: riquadro centrato quando non indica una parte della finestra",
+    "test_beside_the_target_and_never_on_it": "Tour: riquadro accanto alla parte evidenziata, mai sopra",
+    "test_prefers_the_right_side": "Tour: il riquadro va preferibilmente a destra",
+    "test_huge_target_gets_box_inside": "Tour: per una scheda intera il riquadro sta dentro la finestra",
+    "test_small_window": "Tour: il riquadro resta nella finestra anche se piccola",
+    "test_roundtrip_missing_and_corrupt": "Impostazioni: file mancante o danneggiato = nessuna impostazione",
+    "test_unwritable_is_ignored": "Impostazioni non scrivibili: errore ignorato",
+    "test_config_dir_per_system": "Cartella delle impostazioni giusta su Windows, macOS e Linux",
+    "test_every_step_fits_the_window": "Ogni passo del tour è visibile e non copre la parte indicata (due dimensioni)",
+    "test_navigation_and_nothing_else_changes": "Avanti/Indietro/Fine; catena e storia invariate, scheda di partenza ripristinata",
+    "test_escape_closes": "Esc chiude il tour",
+    "test_first_start_only_once": "Il tour parte al primo avvio e non ricompare",
+    "test_steps_texts": "Otto passi, tutti con titolo e testo breve",
 }
 trows = [["Test", "Cosa verifica"]]
 for t in tests:
