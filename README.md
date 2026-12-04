@@ -69,7 +69,7 @@ import numpy as np
 class Threshold(Filter):
     id = "threshold_example"            # univoco, finisce nei progetti
     name = "Soglia"
-    category = "9. I miei filtri"
+    category = "11. I miei filtri"
     description = "Binarizza la luminanza."
     params = [Param.float("level", "Soglia", 0.0, 1.0, 0.5)]
 

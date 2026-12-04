@@ -40,7 +40,7 @@ from core import Filter, Param, luminance
 class Threshold(Filter):
     id = "threshold_example"          # univoco!
     name = "Soglia (esempio)"
-    category = "9. I miei filtri"
+    category = "11. I miei filtri"
     description = "Binarizza la luminanza: bianco se > soglia, altrimenti nero."
     info = """Come funziona: i pixel con luminanza sopra la soglia diventano bianchi, gli altri neri.
 

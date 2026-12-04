@@ -69,7 +69,7 @@ def blend(img: np.ndarray) -> np.ndarray:
 class Deinterlace(Filter):
     id = "deinterlace"
     name = "Deinterlacciamento"
-    category = "8. Video"
+    category = "9. Video"
     description = ("Elimina l'effetto pettine dei fotogrammi di video interlacciati "
                    "(due semiquadri ripresi in istanti diversi).")
     info = """Come funziona: un fotogramma interlacciato contiene due semiquadri, le righe pari e quelle dispari, ripresi a circa 1/50 di secondo di distanza. Se il soggetto si muove, le righe si alternano fra due posizioni (pettine). Il filtro tiene un semiquadro e ricostruisce l'altro (Interpolazione), lo fa solo dove vede il pettine (Adattivo), fonde i due semiquadri (Fusione) oppure restituisce solo le righe di un semiquadro (Estrai, altezza dimezzata).

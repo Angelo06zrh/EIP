@@ -61,7 +61,7 @@ def to_unit(r: np.ndarray, norm: str, clip: float, contrast: float) -> np.ndarra
 class Retinex(Filter):
     id = "retinex"
     name = "Retinex (luce non uniforme)"
-    category = "8. Video"
+    category = "9. Video"
     description = ("Toglie le differenze di illuminazione e recupera i dettagli nelle zone "
                    "buie o controluce (Retinex multiscala).")
     info = """Come funziona: un'immagine è il prodotto fra la luce che illumina la scena, che cambia lentamente da una zona all'altra, e gli oggetti, che contengono i dettagli. Retinex stima la luce con una forte sfocatura e la toglie (nel dominio dei logaritmi). La versione multiscala usa tre sfocature, da "Scala" diviso 12 fino a "Scala", per tenere sia i dettagli fini sia un po' di contrasto fra le zone. Il risultato si riporta fra 0 e 1 con i percentili dell'immagine o con una scala fissa.

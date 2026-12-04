@@ -73,7 +73,7 @@ def deblock_columns(img, block, phase, threshold, width, strength):
 class Deblock(Filter):
     id = "deblock"
     name = "Riduzione dei blocchi"
-    category = "8. Video"
+    category = "9. Video"
     description = ("Attenua la griglia di quadretti lasciata dalla compressione (JPEG, MPEG, "
                    "H.264), senza toccare i bordi veri.")
     info = """Come funziona: JPEG e la maggior parte dei formati video comprimono l'immagine a blocchi (di solito 8×8 pixel). Con una compressione forte, ai confini dei blocchi la luminosità salta e compare una griglia di quadretti. Il filtro guarda SOLO le linee della griglia: dove entrambi i lati sono piatti e il salto è più piccolo della soglia, lo sostituisce con una rampa graduale su pochi pixel per lato. Prima i confini verticali, poi quelli orizzontali. La griglia si trova da sola (Automatica) oppure si sposta a mano.

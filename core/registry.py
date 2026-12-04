@@ -24,6 +24,16 @@ from pathlib import Path
 from .filter_base import Filter
 
 
+
+def _category_key(cat: str) -> tuple:
+    """Ordina le categorie per il numero iniziale («10. …» dopo «9. …»);
+    quelle senza numero vanno in fondo, in ordine alfabetico."""
+    num, dot, rest = cat.partition(".")
+    if dot and num.strip().isdigit():
+        return (0, int(num), rest.strip().lower())
+    return (1, 0, cat.lower())
+
+
 class Registry:
     def __init__(self, folders: list[Path]):
         self.folders = [Path(f) for f in folders]
@@ -82,4 +92,4 @@ class Registry:
             cats.setdefault(f.category, []).append(f)
         for lst in cats.values():
             lst.sort(key=lambda f: f.name.lower())
-        return dict(sorted(cats.items()))
+        return dict(sorted(cats.items(), key=lambda kv: _category_key(kv[0])))

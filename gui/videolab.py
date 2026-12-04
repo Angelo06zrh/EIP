@@ -6,7 +6,7 @@ provenienza) per lavorarci nell'enhancement e si esporta il video intero filtrat
 Il video non viene mai modificato. Apertura, anteprima ed esportazione girano in
 thread separati: l'interfaccia resta reattiva anche con video lunghi.
 
-Filtri video = filtri la cui categoria contiene "Video" (es. "8. Video"). Con
+Filtri video = filtri la cui categoria contiene "Video" (es. "9. Video"). Con
 "Mostra tutti i filtri" si può usare qualunque filtro, applicato a ogni fotogramma.
 """
 from __future__ import annotations

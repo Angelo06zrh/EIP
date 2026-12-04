@@ -16,7 +16,7 @@ import numpy as np
 
 from core import Filter, Param, luminance
 
-CATEGORY = "9. Frequenza (Fourier)"
+CATEGORY = "10. Frequenza (Fourier)"
 
 
 # ------------------------------------------------------------------ helper

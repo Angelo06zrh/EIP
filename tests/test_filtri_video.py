@@ -53,7 +53,7 @@ class TestDeblock(unittest.TestCase):
         self.assertEqual(self.reg.errors, [])
         self.assertIsNotNone(self.f)
         self.assertTrue(self.f.whole_image)
-        self.assertEqual(self.f.category, "8. Video")
+        self.assertEqual(self.f.category, "9. Video")
 
     def test_reduces_block_steps(self):
         img = blocky()
@@ -163,7 +163,7 @@ class TestRetinex(unittest.TestCase):
         self.assertEqual(self.reg.errors, [])
         self.assertIsNotNone(self.f)
         self.assertFalse(self.f.whole_image)
-        self.assertEqual(self.f.category, "8. Video")
+        self.assertEqual(self.f.category, "9. Video")
 
     def test_evens_out_the_light(self):
         img = self.scene()

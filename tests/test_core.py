@@ -168,6 +168,14 @@ class TestPipeline(unittest.TestCase):
         np.testing.assert_array_equal(p.process(img), img)     # passo saltato…
         self.assertIn("intera immagine", p.last_results[0].error)    # …con errore esplicito
 
+    def test_categories_numbered_and_ordered(self):
+        cats = list(self.reg.by_category())
+        nums = [int(c.split(".")[0]) for c in cats]
+        self.assertEqual(nums, sorted(nums))                  # «10. …» dopo «9. …»
+        self.assertEqual(len(nums), len(set(nums)))           # nessun numero ripetuto
+        from core.registry import _category_key
+        self.assertEqual(sorted(["Altro", "10. B", "2. A"], key=_category_key), ["2. A", "10. B", "Altro"])
+
     def test_whole_image_filters(self):
         geo = {"translate", "rotate", "flip", "resize", "crop", "perspective"}
         flagged = {fid for fid, f in self.reg.filters.items() if f.whole_image}

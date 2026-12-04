@@ -219,7 +219,7 @@ def hexrows(data: bytes, per_row=10):
 # ------------------------------------------------------------ dati reali
 reg = Registry([PROJ / "filters", PROJ / "plugins"])
 reg.load()
-filters = sorted(reg.filters.values(), key=lambda f: (f.category, f.name))
+filters = [f for fs in reg.by_category().values() for f in fs]   # stesso ordine della libreria
 suite = unittest.defaultTestLoader.discover(str(PROJ / "tests"))
 
 
@@ -388,7 +388,7 @@ import numpy as np
 class Threshold(Filter):
     id = "threshold_example"          # univoco: viene salvato nei progetti
     name = "Soglia (esempio)"
-    category = "9. I miei filtri"
+    category = "11. I miei filtri"
     description = "Binarizza la luminanza."
     info = """Come funziona: ...  Quando usarlo: ...  Attenzione: ..."""
     params = [Param.float("level", "Soglia", 0.0, 1.0, 0.5),
@@ -906,6 +906,7 @@ tdesc = {
     "test_profiles_and_band": "Profili ideale/gaussiano/Butterworth; banda nulla = immagine invariata",
     "test_manual_notch": "Un clic sul picco elimina il disturbo e il simmetrico, il contenuto resta",
     "test_auto_notch_still_works": "Il notch automatico trova e rimuove il picco",
+    "test_categories_numbered_and_ordered": "Categorie numerate senza ripetizioni e ordinate per numero (10 dopo 9)",
     "test_whole_image_filters": "Filtri geometrici, deinterlacciamento e blocchi solo sull'intera immagine; area ignorata",
     "test_flip_resize_crop_do_what_they_say": "Rifletti, ridimensiona e ritaglio producono il risultato atteso",
     "test_cache_and_disable": "Cache e passi disattivati",
