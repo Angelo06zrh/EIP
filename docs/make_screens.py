@@ -39,6 +39,9 @@ app._fill_chain(select=1)
 app.schedule_process()
 wait()
 app.viewer.fit()
+# libreria: aperte solo le categorie usate nella figura e quella dei filtri video
+for node in app.lib.get_children():
+    app.lib.item(node, open=app.lib.item(node, "text").split(".")[0] in ("2", "7", "8"))
 grab("screen_enhancement.png")
 
 app.sections.select(app.lab)
