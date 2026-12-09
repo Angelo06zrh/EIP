@@ -283,7 +283,7 @@ story += [Spacer(1, 3.0 * cm), _RLImage(str(PROJ / "logo" / "logo_512.png"), 4.2
           P("Documentazione tecnica di progetto", "subtitle"),
           P("Corso di Digital Forensics", "subtitle"),
           Spacer(1, 3.4 * cm),
-          P("Versione del software 0.1.0 · Python 3, NumPy, OpenCV, Pillow, Tkinter", "caption"),
+          P("Versione del software 0.1.0 · Python 3, NumPy, OpenCV, Pillow, Tkinter · licenza MIT", "caption"),
           PageBreak()]
 
 toc = TableOfContents()

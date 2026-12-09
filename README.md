@@ -279,3 +279,8 @@ tests/               test automatici:  python -m unittest discover tests
   è disattivato.
 * I parametri del deblur vanno stimati a mano (si potrebbe stimarli dallo spettro FFT).
 * Esportazione a 8 bit (PNG/JPEG/BMP) o 16 bit (TIFF); l'elaborazione interna è in float32.
+
+## Licenza
+
+EIP è distribuito con licenza [MIT](LICENSE): si può usare, modificare e ridistribuire liberamente,
+anche in altri progetti, purché si mantenga l'avviso di copyright. Il software è fornito «così com'è», senza garanzie.
