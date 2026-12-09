@@ -2,6 +2,42 @@
 
 # EIP – Enjoying Image Processing
 
+## Overview (English)
+
+**EIP** is a small, open-source **forensic image and video enhancement** tool written in Python
+(NumPy, OpenCV, Tkinter). It is built around a **non-destructive, reproducible** workflow: the
+original evidence is never modified, every operation is a step in a filter chain, and every result
+can be traced back to the exact input, parameters and code that produced it.
+
+**Main features**
+
+- **Restoration and enhancement**: Wiener deconvolution for motion and defocus blur, FFT spectrum
+  and frequency-domain filtering (Gaussian/Butterworth, manual and automatic notch), CLAHE,
+  non-local means, unsharp masking, Canny/Sobel edges, Error Level Analysis.
+- **Geometry**: projective rectification from 4 clicked points, with real-world proportions
+  (e.g. licence plates), plus sub-pixel translation, rotation, cropping and resizing.
+- **Video**: frame-accurate decoding, adaptive deinterlacing, compression block-artefact reduction,
+  multiscale Retinex; lossless FFV1 export with a provenance log for every saved frame.
+- **Steganography lab**: LSB replacement and LSB matching, and the Westfeld–Pfitzmann chi-square
+  attack with payload estimation.
+- **Integrity and reporting**: SHA-256 of the evidence, the outputs and the source code of every
+  filter used; projects saved as JSON and re-applicable from the command line; self-contained
+  HTML reports.
+- **Plug-in architecture**: each filter is a Python class in its own file, loaded at runtime, with
+  its GUI controls generated automatically. Any step can be restricted to a drawn region.
+
+```powershell
+pip install -r requirements.txt
+python main.py
+python -m unittest discover tests   # run the test suite
+```
+
+<p align="center"><img src="docs/assets/screen_enhancement.png" alt="EIP main window" width="720"></p>
+
+*The user interface and the rest of this README are in Italian.*
+
+---
+
 Software minimale e open source di **image enhancement per la digital forensics**,
 ispirato (in piccolo) a prodotti commerciali come Amped FIVE. Ha un'architettura
 a **plug-in**: ogni filtro è una classe Python in un file, caricata automaticamente.
